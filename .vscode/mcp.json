@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "services-central": {
+      "type": "http",
+      "url": "https://api.salesforce.com/platform/mcp/v1/custom/ServicesCentral",
+      "oauth": {
+        "clientId": "3MVG99OxTyEMCQ3jsSv5wfSfEs9xfHu436SQVEN1Cou5tjlyWxgTdcgOMlMM7pYcqhBidmSr_7mNfH9XFiOW3",
+        "callbackPort": 9876
+      }
+    }
+  }
+}
