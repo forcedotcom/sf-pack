@@ -18,7 +18,7 @@ export default class Build extends CommandBase {
 
   // eslint-disable-next-line complexity
 
-  protected async runInternal(): Promise<void> {
+  protected runInternal(): void {
     this.info(Build.description);
     return;
   }
