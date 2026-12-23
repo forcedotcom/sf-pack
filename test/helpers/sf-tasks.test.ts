@@ -301,6 +301,23 @@ describe('Sf Tasks Tests', () => {
     }).timeout(0);
   });
 
+  describe('REST Tests', () => {
+    it('Can getUnsupportedMetadataTypes', async () => {
+      const types = await SfTasks.getUnsupportedMetadataTypes();
+      expect(types).to.be.an('array');
+    }).timeout(0);
+
+    it('Collects types that are not exposed in Metadata API', () => {
+      const types = SfTasks.getUnsupportedMetadataTypesFromReport({
+        ApexClass: { channels: { metadataApi: true } },
+        Portal: { channels: { metadataApi: false } },
+        Scontrol: { channels: { metadataApi: false } },
+        MissingChannels: {},
+      });
+      expect(types).to.deep.equal(['Portal', 'Scontrol']);
+    });
+  });
+
   describe('Org Connection Tests', () => {
     it('Can Handle Null', async () => {
       expect(await SfTasks.getConnection(null)).to.be.null;
