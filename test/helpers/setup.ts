@@ -25,7 +25,7 @@ export default class Setup {
   public static md5FilePath = Setup.getTmpPath('md5.tmp.txt');
   public static gitFilePath = Setup.getTmpPath('git.tmp.txt');
   
-  protected static orgUsername = null;
+  protected static orgUsername: string = process.env.SF_PACK_TEST_USERNAME ?? null;
 
   public static get username(): string {
     return Setup.orgUsername;

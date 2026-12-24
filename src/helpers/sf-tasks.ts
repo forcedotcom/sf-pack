@@ -251,18 +251,26 @@ export class SfTasks {
     const uri = `${await client.getBaseUri(jobInfo.jobKind)}${jobInfo.id}`;
     const result = await client.doAction(RestAction.GET, uri);
 
+    // Carry the job's identity and poll bookkeeping forward
     const newJobInfo = new SfJobInfo();
     newJobInfo.id = jobInfo.id;
-    newJobInfo.state = result.body.state;
-    newJobInfo.createdDate = result.body.createdDate;
-    newJobInfo.statusCount++;
-    switch (result.body.state) {
-      case 'JobComplete':
-        newJobInfo.state = 'Complete';
-        break;
-      default:
-        newJobInfo.state = result.body.state;
-        break;
+    newJobInfo.batchId = jobInfo.batchId;
+    newJobInfo.jobKind = jobInfo.jobKind;
+    newJobInfo.maxStatusCount = jobInfo.maxStatusCount;
+    newJobInfo.statusCount = jobInfo.statusCount + 1;
+    newJobInfo.createdDate = result.body?.createdDate ?? jobInfo.createdDate;
+    if (result.isError) {
+      newJobInfo.state = 'Failed';
+    } else {
+      switch (result.body.state) {
+        // The Bulk API 2.0 reports 'JobComplete'. isDone() recognizes 'Completed'.
+        case 'JobComplete':
+          newJobInfo.state = 'Completed';
+          break;
+        default:
+          newJobInfo.state = result.body.state;
+          break;
+      }
     }
     return newJobInfo;
   }
@@ -278,12 +286,12 @@ export class SfTasks {
     }
     const maxCounter = (maxWaitSeconds * 1000) / sleepMilliseconds;
     jobInfo.statusCount = 0;
-    while ((maxCounter <= 0 || jobInfo.statusCount <= maxCounter) && !jobInfo.isDone()) {
+    jobInfo.maxStatusCount = maxCounter;
+    while ((maxCounter <= 0 || jobInfo.statusCount < maxCounter) && !jobInfo.isDone()) {
       await Utils.sleep(sleepMilliseconds);
 
+      // getBulkJobStatus increments statusCount (accumulates across polls)
       jobInfo = await SfTasks.getBulkJobStatus(org, jobInfo);
-      jobInfo.maxStatusCount = maxCounter;
-      jobInfo.statusCount++;
 
       yield jobInfo;
     }

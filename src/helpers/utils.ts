@@ -18,6 +18,24 @@ import Constants from './constants.js';
 
 export const NO_CONTENT_CODE = 204;
 
+// The parts of an HTTP response that getRestResult uses
+export type HttpResponse = {
+  statusCode: number;
+  headers: Record<string, string>;
+  // raw payload, parsed by Utils.toRestResult
+  body?: Buffer;
+  // set when the status code is not one of the valid status codes
+  errorMessage?: string;
+}
+
+export type HttpTransport = (
+  action: RestAction,
+  url: string,
+  data: any,
+  headers: any,
+  validStatusCodes: number[]
+) => Promise<HttpResponse>;
+
 export class DefaultOptions implements CsvOptions {
   public quoted = true;
   // eslint-disable-next-line camelcase
@@ -40,6 +58,22 @@ export enum RestAction {
   DELETE = 'DELETE',
   PATCH = 'PATCH',
 }
+
+// Default transport: the only code that knows about bent
+export const bentTransport: HttpTransport = async (action, url, data, headers, validStatusCodes) => {
+  try {
+    const response = await bent(action.toString(), headers || {}, validStatusCodes)(url, data);
+    const isNoContent = response.statusCode === NO_CONTENT_CODE;
+    return {
+      statusCode: response.statusCode,
+      headers: response.headers,
+      body: isNoContent ? undefined : Buffer.from((await response.arrayBuffer()) as ArrayBuffer),
+    };
+  } catch (err) {
+    const statusError = err as { statusCode: number; headers: Record<string, string>; message: string };
+    return { statusCode: statusError.statusCode, headers: statusError.headers, errorMessage: statusError.message };
+  }
+};
 
 export enum IOItem {
   File = 'File',
@@ -90,8 +124,38 @@ export class CmdResponse {
   public result: any;
 }
 
+// Parses the payload by content type
+const parseBody = (response: HttpResponse, result: RestResult): void => {
+  const body = response.body ?? Buffer.alloc(0);
+  const contentType = response.headers?.[Constants.HEADERS_CONTENT_TYPE];
+  const typeParts = contentType?.split('/') ?? [];
+  const mainType = typeParts[0];
+  const subType = typeParts.length > 1 ? typeParts[1].split(';')[0] : null;
+  switch (mainType) {
+    case 'application':
+    case 'image':
+    case 'audio':
+    case 'video':
+      if (subType === 'json') {
+        result.body = JSON.parse(body.toString('utf8'));
+      } else {
+        result.body = body;
+        result.isBinary = true;
+      }
+      break;
+    case 'text':
+      result.body = body.toString('utf8');
+      break;
+    default:
+      result.body = JSON.parse(body.toString('utf8'));
+      break;
+  }
+};
+
 export default class Utils {
   public static logger: Logger;
+  // Tests replace this to fake HTTP calls
+  public static httpTransport: HttpTransport = bentTransport;
   public static isJsonEnabled = false;
   public static ReadFileBase64EncodingOption = { encoding: 'base64' };
 
@@ -450,62 +514,39 @@ export default class Utils {
     if (!action || !url) {
       return;
     }
-    let result = null;
-    const apiPromise = bent(action.toString(), headers || {}, validStatusCodes || [200]);
+    let result: RestResult;
     let tempUrl = url;
     do {
-      result = new RestResult();
-      try {
-        const response = await apiPromise(tempUrl, parameter);
-        // Do we have content?
-        result.headers = response.headers;
-        result.code = response.statusCode;
-        if(result.code === NO_CONTENT_CODE) {
-          return result;
-        }
-        
-        // Read payload
-        /* eslint-disable-next-line camelcase */
-        response.content_type = response.headers[Constants.HEADERS_CONTENT_TYPE];
-        const typeParts = response.content_type?.split('/');
-        const mainType = typeParts[0];
-        const subType = typeParts.length > 1 ? typeParts[1].split(';')[0] : null;
-        switch (mainType) {
-          case 'application':
-          case 'image':
-          case 'audio':
-          case 'video':
-            if(subType === 'json') {
-              result.body = await response.json();
-            } else {
-              result.body = await Utils.getBinaryResponse(response);
-              result.isBinary = true;
-            }
-            break;
-          case 'text':
-            result.body = await response.text();
-            break;
-          default:
-            result.body = await response.json();
-            break;
-        }
-        return result;
-      } catch (err) {
-        result.isError = true;
-        const statusError: any = err;
-        result.code = statusError.statusCode;
-        result.body = statusError.message;
-        result.headers = statusError.headers;
-        tempUrl = result.redirectUrl as string;
-      }
+      const response = await Utils.httpTransport(action, tempUrl, parameter, headers, validStatusCodes || [200]);
+      result = Utils.toRestResult(response);
+      tempUrl = result.redirectUrl;
     } while (isFollowRedirects && result.isRedirect);
     return result;
   }
 
-  public static async getBinaryResponse(response: any): Promise<Buffer> {
-    // eslint-disable-next-line no-case-declarations
-    const buff: ArrayBuffer = await response.arrayBuffer();
-    return Buffer.from(buff);
+  public static toRestResult(response: HttpResponse): RestResult {
+    const result = new RestResult();
+    result.headers = response.headers;
+    result.code = response.statusCode;
+
+    if (response.errorMessage !== undefined) {
+      result.isError = true;
+      result.body = response.errorMessage;
+      return result;
+    }
+    // Do we have content?
+    if (result.code === NO_CONTENT_CODE) {
+      return result;
+    }
+
+    // Read payload
+    try {
+      parseBody(response, result);
+    } catch (err) {
+      result.isError = true;
+      result.body = (err as Error).message;
+    }
+    return result;
   }
 
   public static normalizePath(filePath: string): string {
