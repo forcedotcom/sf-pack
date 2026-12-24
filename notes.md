@@ -30,72 +30,80 @@ yarn test:cover
 
 ## Testing against an org
 
-### Why an org is needed
-Many tests in `test/helpers` (for example `sf-client`, `sf-query`, `sf-tasks` and `sf-permissions`) call a real Salesforce org.
-They query metadata, run anonymous Apex, queue Apex tests and read code coverage.
-Without an org these tests are **skipped**, so a green run does not prove that the org-facing code works.
-Use a disposable org that you own, never a shared or production org.
+### Unit tests need no org
+`yarn test` (and `yarn test:only`) runs `test/**/*.test.ts` without any Salesforce org or network access.
+The org is mocked by `test/helpers/mock-org.ts`.
 
-### Getting a free org: Trailhead Playground
-A Trailhead Playground is a free Developer Edition org that is tied to your Trailhead account.
+Use `MockTestContext`, not `TestContext` from `@salesforce/core/testSetup`.
+`TestContext` stubs the keychain with a fake encryption key and `@salesforce/core` caches that key process-wide.
+Without the reset done by `MockTestContext.restore()` the fake key leaks into later tests and they fail with `AuthDecryptError`.
 
-1. Sign in at https://trailhead.salesforce.com and open **Hands-On Orgs** from your profile menu.
-2. Click **Create Playground**. This takes a few minutes.
-3. Launch the playground. Then open the App Launcher and search for **Get Your Login Credentials** to see the username and to reset the password.
-4. Authorize it with the SF CLI:
-   ```sh
-   sf org login web --alias sf-pack-test
-   ```
-   If you get "user not found", use `--instance-url https://<your-playground-domain>.my.salesforce.com`.
-
-### Enabling org tests
-Org tests run only when `Setup.username` is set.
-Set it in `test/ignore-before.test.ts`.
-`.gitignore` already ignores that file (`test/*ignore*.test.ts`). **Do not commit it.**
+#### Adding a mocked org test
 
 ```ts
-// DO NOT COMMIT THIS TEST
-import Setup from './helpers/setup.js';
+import { expect } from 'chai';
+import { Org } from '@salesforce/core';
+import { RestAction } from '../../src/helpers/utils.js';
+import { MockOrg, MockTestContext } from './mock-org.js';
 
-before(async function () {
-  Setup.username = 'your.user@your-org.com'; // username or alias of your authorized org
-  /* eslint-disable no-console */
-  console.log(`*** SET ORG_USERNAME = ${Setup.username}`);
+describe('my helper', () => {
+  const $$ = new MockTestContext();
+  let mockOrg: MockOrg;
+  let org: Org;
+
+  beforeEach(async () => {
+    mockOrg = new MockOrg($$);
+    org = await mockOrg.init(); // stubs auth, SOQL, HTTP and sleep
+  });
+
+  it('reads accounts', async () => {
+    mockOrg.onQuery(/FROM Account/, [{ Id: '001000000000001', Name: 'Acme' }]); // SOQL (add { tooling: true } for the Tooling API)
+    mockOrg.onRest(RestAction.GET, /\/limits\//, { DailyApiRequests: { Max: 100, Remaining: 90 } }); // REST calls
+    // ... call the code under test with `org`, then assert on the results,
+    // mockOrg.soql (SOQL sent) and mockOrg.restCalls (REST calls made)
+    expect(org).to.not.be.undefined;
+  });
 });
 ```
 
-To go back to running without an org, delete the file or clear `Setup.username`.
+Any SOQL or REST call that has no matching route fails the test with an "unmocked" error.
 
-### Deploying the Apex test classes
-The Apex tests need at least one test class in the org.
-Deploy the classes in `test/force-app` once:
+### Integration tests (NUTs) against a scratch org
+The real-org tests live in `test/nuts/**/*.nut.ts` and use `@salesforce/cli-plugins-testkit`.
+They are separate from the unit tests; `yarn test` never runs them.
+`test/nuts/nut-hooks.ts` creates a one-day scratch org from `config/project-scratch-def.json`, deploys `test/force-app` and deletes the org afterward.
+If no org source is configured every NUT is reported as pending and the run exits 0.
+
+You need a Dev Hub:
 
 ```sh
-sf project deploy start --source-dir test/force-app/main/default/classes --target-org your.user@your-org.com
+sf org login web --set-default-dev-hub --alias devhub
+TESTKIT_HUB_USERNAME=devhub yarn test:nuts
 ```
 
-Or deploy them automatically before every test run from the same `before` hook:
+Other useful environment variables:
 
-```ts
-// DO NOT COMMIT THIS TEST
-import { execFileSync } from 'node:child_process';
-import Setup from './helpers/setup.js';
+- `TESTKIT_AUTH_URL` - SFDX auth URL of the Dev Hub (used in CI; `sf org display --verbose --target-org devhub` shows it)
+- `TESTKIT_JWT_KEY`, `TESTKIT_JWT_CLIENT_ID`, `TESTKIT_HUB_INSTANCE_URL` - JWT login to the Dev Hub
+- `TESTKIT_SAVE_ARTIFACTS=true` - keep the session folder and the scratch org after the run so you can inspect them
+- `TESTKIT_ENABLE_ZIP=true` - zip the session folder
 
-before(async function () {
-  this.timeout(600_000); // deploys can take a while
-  Setup.username = 'your.user@your-org.com'; // username or alias of your authorized org
-  /* eslint-disable no-console */
-  console.log(`*** SET ORG_USERNAME = ${Setup.username}`);
+### Bring your own org
+To run the NUTs against an org you already own instead of a scratch org, set `SF_PACK_TEST_USERNAME` to its username or alias.
+The hooks then create and deploy nothing, so deploy the test metadata yourself first:
 
-  console.log('*** Deploying Apex test classes...');
-  execFileSync(
-    'sf',
-    ['project', 'deploy', 'start', '--source-dir', 'test/force-app/main/default/classes', '--target-org', Setup.username, '--wait', '10'],
-    // sf is a .cmd shim on Windows, which Node can only launch through a shell
-    { stdio: 'inherit', shell: process.platform === 'win32' }
-  );
-});
+```sh
+sf project deploy start --source-dir test/force-app --target-org your.user@your-org.com
+SF_PACK_TEST_USERNAME=your.user@your-org.com yarn test:nuts
 ```
+
+Use a disposable org that you own, never a shared or production org. The NUTs create and delete Account records and upload a file.
+`test/ignore-before.test.ts` (the old way of setting `Setup.username`) is no longer needed and can be deleted.
+
+### Getting a free org
+A Trailhead Playground cannot be a Dev Hub, so it cannot create scratch orgs.
+It can still be used as a bring-your-own org: create it under **Hands-On Orgs** at https://trailhead.salesforce.com and authorize it with `sf org login web --alias sf-pack-test`.
+For scratch orgs, sign up for a free Developer Edition org at https://developer.salesforce.com/signup and enable **Dev Hub** under Setup > Development > Dev Hub.
 
 > **Note:** `SfQuery.getApexTestClasses` counts a class only if it has at least one `@IsTest` method.
 > A `@TestSetup` method alone is not enough.

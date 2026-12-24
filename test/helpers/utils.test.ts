@@ -740,3 +740,137 @@ describe('writeCSVFile Tests', () => {
     expect(exists).to.be.true;
   });
 });
+
+describe('Utils.toRestResult Tests', () => {
+  const json = { 'content-type': 'application/json; charset=UTF-8' };
+
+  it('Can parse json', () => {
+    const result = Utils.toRestResult({
+      statusCode: 200,
+      headers: json,
+      body: Buffer.from(JSON.stringify({ a: 1 })),
+    });
+    expect(result.isError).to.be.false;
+    expect(result.isBinary).to.be.false;
+    expect(result.code).to.equal(200);
+    expect(result.body).to.deep.equal({ a: 1 });
+    expect(result.headers).to.deep.equal(json);
+  });
+
+  it('Can parse text', () => {
+    const result = Utils.toRestResult({
+      statusCode: 200,
+      headers: { 'content-type': 'text/plain' },
+      body: Buffer.from('hello'),
+    });
+    expect(result.body).to.equal('hello');
+    expect(result.isBinary).to.be.false;
+  });
+
+  it('Can parse binary', () => {
+    const body = Buffer.from([1, 2, 3]);
+    for (const type of ['application/octet-stream', 'image/png', 'audio/mpeg', 'video/mp4']) {
+      const result = Utils.toRestResult({ statusCode: 200, headers: { 'content-type': type }, body });
+      expect(result.isBinary, type).to.be.true;
+      expect(Buffer.isBuffer(result.body), type).to.be.true;
+      expect(result.body.equals(body), type).to.be.true;
+    }
+  });
+
+  it('Can default to json for other content types', () => {
+    const result = Utils.toRestResult({
+      statusCode: 200,
+      headers: { 'content-type': 'unknown/thing' },
+      body: Buffer.from('{"b":2}'),
+    });
+    expect(result.body).to.deep.equal({ b: 2 });
+  });
+
+  it('Can handle no content', () => {
+    const result = Utils.toRestResult({ statusCode: 204, headers: {} });
+    expect(result.code).to.equal(204);
+    expect(result.body).to.be.undefined;
+    expect(result.isError).to.be.false;
+  });
+
+  it('Can handle errors', () => {
+    const result = Utils.toRestResult({ statusCode: 404, headers: json, errorMessage: 'Not Found' });
+    expect(result.isError).to.be.true;
+    expect(result.code).to.equal(404);
+    expect(result.body).to.equal('Not Found');
+    expect(result.headers).to.deep.equal(json);
+  });
+
+  it('Can handle redirects', () => {
+    const result = Utils.toRestResult({
+      statusCode: 301,
+      headers: { location: 'http://redirect' },
+      errorMessage: 'Found',
+    });
+    expect(result.isRedirect).to.be.true;
+    expect(result.redirectUrl).to.equal('http://redirect');
+  });
+
+  it('Can handle unparsable bodies', () => {
+    const result = Utils.toRestResult({ statusCode: 200, headers: json, body: Buffer.from('not json') });
+    expect(result.isError).to.be.true;
+  });
+});
+
+describe('Utils.getRestResult Tests', () => {
+  const originalTransport = Utils.httpTransport;
+  let urls: string[];
+
+  beforeEach(() => {
+    urls = [];
+  });
+
+  afterEach(() => {
+    Utils.httpTransport = originalTransport;
+  });
+
+  it('Can handle nulls', async () => {
+    Utils.httpTransport = () => {
+      throw new Error('transport should not be called');
+    };
+    expect(await Utils.getRestResult(null, 'url')).to.be.undefined;
+    expect(await Utils.getRestResult(RestAction.GET, null)).to.be.undefined;
+  });
+
+  it('Can follow redirects', async () => {
+    Utils.httpTransport = (action, url) => {
+      urls.push(url);
+      return Promise.resolve(
+        url === 'http://first'
+          ? { statusCode: 301, headers: { location: 'http://second' }, errorMessage: 'Found' }
+          : { statusCode: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"done":true}') }
+      );
+    };
+    const result = await Utils.getRestResult(RestAction.GET, 'http://first');
+    expect(urls).to.deep.equal(['http://first', 'http://second']);
+    expect(result.isError).to.be.false;
+    expect(result.body).to.deep.equal({ done: true });
+  });
+
+  it('Can skip following redirects', async () => {
+    Utils.httpTransport = (action, url) => {
+      urls.push(url);
+      return Promise.resolve({ statusCode: 301, headers: { location: 'http://second' }, errorMessage: 'Found' });
+    };
+    const result = await Utils.getRestResult(RestAction.GET, 'http://first', null, null, null, false);
+    expect(urls).to.deep.equal(['http://first']);
+    expect(result.isRedirect).to.be.true;
+    expect(result.redirectUrl).to.equal('http://second');
+  });
+
+  it('Can pass arguments to the transport', async () => {
+    let args: any[];
+    Utils.httpTransport = (...a) => {
+      args = a;
+      return Promise.resolve({ statusCode: 204, headers: {} });
+    };
+    const result = await Utils.getRestResult(RestAction.PATCH, 'url', { d: 1 }, { h: 1 }, [204]);
+    expect(args).to.deep.equal([RestAction.PATCH, 'url', { d: 1 }, { h: 1 }, [204]]);
+    expect(result.code).to.equal(204);
+  });
+});
