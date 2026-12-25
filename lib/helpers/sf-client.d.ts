@@ -6,7 +6,7 @@ export declare enum ApiKind {
     TOOLING = "tooling/",
     COMPOSITE = "composite/",
     BULK_QUERY = "jobs/query/",
-    BULK_INJECT = "jobs/injest/",
+    BULK_INGEST = "jobs/ingest/",
     LIMITS = "limits/",
     QUERY = "query"
 }

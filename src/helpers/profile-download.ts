@@ -54,7 +54,8 @@ export class ProfileDownload {
     const profileObjectPermissions: Map<string, any> = new Map<string, any>();
     const uniqueObjectNames = new Set<string>();
     for (const obj of objectData) {
-      if (uniqueObjectNames.add(obj.SObjectType) && !includedObjects.includes(obj.SObjectType)) {
+      if (!uniqueObjectNames.has(obj.SObjectType) && !includedObjects.includes(obj.SObjectType)) {
+        uniqueObjectNames.add(obj.SObjectType);
         const objPemission = ProfileDownload.objPermissionStructure(
           obj.SObjectType,
           obj.PermissionsRead,
@@ -77,7 +78,8 @@ export class ProfileDownload {
 
     const uniqueFieldNames = new Set<string>();
     for (const field of fielddata) {
-      if (uniqueFieldNames.add(field.Field)) {
+      if (!uniqueFieldNames.has(field.Field)) {
+        uniqueFieldNames.add(field.Field);
         const fieldPemission = ProfileDownload.fieldPermissionStructure(
           field.Field,
           field.PermissionsEdit,

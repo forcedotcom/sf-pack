@@ -51,6 +51,25 @@ describe('sf-query Tests', () => {
         "SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix IN ('') ORDER BY Name ASC",
       ]);
     });
+    it('Treats an empty namespace list like the default (no namespace prefix)', async function () {
+      mockOrg.onQuery(/FROM ApexClass/, apexClasses, { tooling: true });
+      await SfQuery.getApexTestClasses(org, []);
+      await SfQuery.getApexTestClasses(org, null);
+      const expected = "SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix IN ('') ORDER BY Name ASC";
+      expect(mockOrg.soql).to.deep.equal([expected, expected]);
+    });
+    it('Can handle methods without annotations', async function () {
+      mockOrg.onQuery(
+        /FROM ApexClass/,
+        [
+          { Id: '01p000000000001', Name: 'NoAnnotations', SymbolTable: { methods: [{ name: 'run' }] } },
+          { Id: '01p000000000002', Name: 'GoodTest', SymbolTable: { methods: [{ name: 'run' }, testMethod] } },
+        ],
+        { tooling: true }
+      );
+      const testClasses = await SfQuery.getApexTestClasses(org);
+      expect(testClasses.map((c) => c.name)).to.deep.equal(['GoodTest']);
+    });
     it('Can get classes with no Tests By Namespace', async function () {
       mockOrg.onQuery(/FROM ApexClass/, [], { tooling: true });
       const testClasses = await SfQuery.getApexTestClasses(org, ['ltngsharing', 'SDOC']);
@@ -98,6 +117,17 @@ describe('sf-query Tests', () => {
       expect(mockOrg.soql[0]).to.equal(
         'SELECT ApexClassOrTrigger.Name,ApexClassOrTriggerId,NumLinesCovered,NumLinesUncovered,Coverage FROM ApexCodeCoverageAggregate ORDER BY ApexClassOrTrigger.Name ASC'
       );
+    });
+    it('Can get Code Coverage when Coverage is missing', async function () {
+      mockOrg.onQuery(
+        /FROM ApexCodeCoverageAggregate/,
+        [{ ApexClassOrTriggerId: '01p000000000001', ApexClassOrTrigger: { Name: 'A' }, Coverage: null }, { ApexClassOrTriggerId: '01p000000000002' }],
+        { tooling: true }
+      );
+      const codeCoverage = await SfQuery.getCodeCoverage(org);
+      expect(codeCoverage.codeCoverage.length).to.equal(2);
+      expect(codeCoverage.codeCoverage[0].coveredLines).to.deep.equal([]);
+      expect(codeCoverage.codeCoverage[1].uncoveredLines).to.deep.equal([]);
     });
     it('Can get Code Coverage with no records', async function () {
       mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
@@ -244,8 +274,20 @@ describe('sf-query Tests', () => {
         expect(perm.permissionsRead).to.be.true;
         expect(perm.permissionsViewAllRecords).to.be.true;
         expect(mockOrg.soql[0]).to.equal(
-          "SELECT Id,ParentId,PermissionsCreate,PermissionsDelete,PermissionsEdit,PermissionsModifyAllRecords,PermissionsRead,PermissionsViewAllRecords,SObjectType FROM ObjectPermissions WHERE SObjectType='Account' ORDER BY SObjectType"
+          "SELECT Id,ParentId,PermissionsCreate,PermissionsDelete,PermissionsEdit,PermissionsModifyAllRecords,PermissionsRead,PermissionsViewAllRecords,SobjectType FROM ObjectPermissions WHERE SobjectType='Account' ORDER BY SobjectType"
         );
+      });
+    });
+    testName = 'getObjectPermissions';
+    describe(testName + ' select/read consistency', () => {
+      it('Reads the same field name it selects', async function () {
+        mockOrg.onQuery(/FROM ObjectPermissions/, (soql) => {
+          // Answer using the field name from the SELECT, as Salesforce does
+          const field = soql.match(/,(\w+) FROM ObjectPermissions/)[1];
+          return [{ Id: '110000000000001', ParentId: '0PS000000000001', [field]: 'Account' }];
+        });
+        const results = await SfQuery.getObjectPermissions(org, 'Account');
+        expect(results[0].name).to.equal('Account');
       });
     });
     testName = 'getFieldPermissions';
@@ -336,7 +378,7 @@ describe('sf-query Tests', () => {
           new Array<unknown>(queueCounts.shift()).fill({ ApexClassId: '01p000000000001' })
         );
         const counts: number[] = [];
-        for await (const results of SfQuery.waitForApexTests(org, '707000000000001', 60)) {
+        for await (const results of SfQuery.waitForApexTests(org, '707000000000001', 600)) {
           counts.push(results);
         }
         expect(counts).to.deep.equal([3, 1, 0]);
@@ -347,6 +389,72 @@ describe('sf-query Tests', () => {
           "SELECT ApexClassId FROM ApexTestQueueItem WHERE Status NOT IN ('Completed', 'Failed', 'Aborted') AND ParentJobId = '707000000000001'"
         );
         expect(mockOrg.soql.length).to.equal(4);
+      });
+    });
+    describe('waitForApexTests no limit / timeout', () => {
+      it('Polls (and does not stall on NaN) with the default max wait', async function () {
+        const queueCounts = [2, 1, 0];
+        mockOrg.onQuery(/FROM ApexTestQueueItem/, () =>
+          new Array<unknown>(queueCounts.shift()).fill({ ApexClassId: '01p000000000001' })
+        );
+        const counts: number[] = [];
+        for await (const results of SfQuery.waitForApexTests(org, null)) {
+          counts.push(results);
+        }
+        expect(counts).to.deep.equal([2, 1, 0]);
+      });
+      it('Treats a negative max wait as no limit', async function () {
+        const queueCounts = [1, 1, 1, 1, 1, 0];
+        mockOrg.onQuery(/FROM ApexTestQueueItem/, () =>
+          new Array<unknown>(queueCounts.shift()).fill({ ApexClassId: '01p000000000001' })
+        );
+        const counts: number[] = [];
+        for await (const results of SfQuery.waitForApexTests(org, null, -1)) {
+          counts.push(results);
+        }
+        expect(counts).to.deep.equal([1, 1, 1, 1, 1, 0]);
+      });
+      it('Stops (without throwing) when the max wait is exceeded', async function () {
+        mockOrg.onQuery(/FROM ApexTestQueueItem/, [{ ApexClassId: '01p000000000001' }]);
+        const counts: number[] = [];
+        // 60s max at a 30s interval = 2 polls
+        for await (const results of SfQuery.waitForApexTests(org, null, 60)) {
+          counts.push(results);
+        }
+        expect(counts).to.deep.equal([1, 1]);
+        expect(mockOrg.soql.length).to.equal(2);
+      });
+      it('Stops waiting for a parent job that never starts', async function () {
+        mockOrg.onQuery(/FROM AsyncApexJob/, [{ Id: '707000000000001' }]);
+        mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+        const counts: number[] = [];
+        for await (const results of SfQuery.waitForApexTests(org, '707000000000001', 60)) {
+          counts.push(results);
+        }
+        // never reached the queue query
+        expect(counts).to.deep.equal([]);
+        expect(mockOrg.soql.length).to.equal(2);
+        expect(mockOrg.soql.every((q) => q.includes('FROM AsyncApexJob'))).to.be.true;
+      });
+    });
+    describe('waitForRecordCount bounds', () => {
+      it('Polls at most maxWaitSeconds / sleep times', async function () {
+        mockOrg.onQuery(/FROM Account/, [{ Id: '1' }]);
+        const counts: number[] = [];
+        // 2 seconds at 500ms = 4 polls (not 5)
+        for await (const count of SfQuery.waitForRecordCount(org, 'SELECT Id FROM Account', 0, 2, 500)) {
+          counts.push(count);
+        }
+        expect(counts).to.have.length(4);
+      });
+      it('Has no limit when maxWaitSeconds is 0', async function () {
+        const recs = [[{ Id: '1' }], [{ Id: '1' }], [{ Id: '1' }], []];
+        mockOrg.onQuery(/FROM Account/, () => recs.shift());
+        const counts: number[] = [];
+        for await (const count of SfQuery.waitForRecordCount(org, 'SELECT Id FROM Account', 0, 0, 500)) {
+          counts.push(count);
+        }
+        expect(counts).to.deep.equal([1, 1, 1, 0]);
       });
     });
     testName = 'getInClause';
@@ -401,6 +509,15 @@ describe('sf-query Tests', () => {
         expect(mockOrg.soql).to.deep.equal([
           'SELECT Id,Active,Description,EntityDefinition.DeveloperName,ErrorDisplayField,ErrorMessage FROM ValidationRule',
         ]);
+      });
+      it('Can ' + testName + ' with a missing Metadata record or EntityDefinition', async function () {
+        mockOrg.onQuery(/SELECT Id, Metadata FROM ValidationRule/, [], { tooling: true });
+        mockOrg.onQuery(/FROM ValidationRule/, [{ ...rules[0], EntityDefinition: null }, rules[1]], { tooling: true });
+        const results = await SfQuery.getValidationRules(org, true);
+        expect(results.length).to.equal(2);
+        expect(results[0].name).to.be.undefined;
+        expect(results[0].errorConditionFormula).to.be.undefined;
+        expect(results[1].name).to.equal('Lead');
       });
       it('Can ' + testName + ' and logic', async function () {
         // Routes are matched in order, so the specific Metadata query goes first
