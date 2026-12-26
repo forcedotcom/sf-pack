@@ -18,7 +18,8 @@ export class UnmaskOptions extends OptionsBase {
     return new Promise((resolve, reject) => {
       try {
         if (!serializedOptions) {
-          return null;
+          resolve();
+          return;
         }
         const options = JSON.parse(serializedOptions);
         const sandboxes: Map<string, string[]> = options.sandboxes;

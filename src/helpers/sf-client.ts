@@ -13,7 +13,7 @@ export enum ApiKind {
   TOOLING = 'tooling/',
   COMPOSITE = 'composite/',
   BULK_QUERY = 'jobs/query/',
-  BULK_INJECT = 'jobs/injest/',
+  BULK_INGEST = 'jobs/ingest/',
   LIMITS = 'limits/',
   QUERY = 'query',
 }
@@ -91,7 +91,7 @@ export class SfClient {
   }
 
   public async *getMetadataSchemas(apiKind: ApiKind = ApiKind.DEFAULT): AsyncGenerator<any, void, void> {
-    const result = await this.doInternal(RestAction.GET, null, apiKind);
+    const result = await this.doInternal(RestAction.GET, null, null, apiKind);
     if (result.isError) {
       result.throw();
     }
@@ -253,8 +253,8 @@ export class SfClient {
     );
 
     // Log the form data if an error occurs
-    if (!result.isError) {
-      result.id = result.body.id;
+    if (result && !result.isError) {
+      result.id = result.body?.id;
     }
     return result;
   }
@@ -288,7 +288,7 @@ export class SfClient {
         yield result;
       }
     } else {
-      yield await this.doInternal(action, metaDataType, apiKind, null, validStatusCodes);
+      yield await this.doInternal(action, metaDataType, null, apiKind, validStatusCodes);
     }
   }
 
@@ -338,15 +338,14 @@ export class SfClient {
   }
 
   public async query(soql: string): Promise<RestResult> {
-    if(!soql) {
-      throw new Error('soql parameter is required.');;
+    if (!soql) {
+      throw new Error('soql parameter is required.');
     }
     await this.initialize(false);
 
     let uri = await this.getBaseUri(ApiKind.QUERY);
-    // Salesforce only wants ' ' replaces with '+'.
-    // Utils like URLSearchParams also replace commas - which is a problem
-    uri += `?q=${soql.replaceAll(/ /g,'+')}`;
+    // encodeURIComponent encodes spaces as %20, which Salesforce accepts, and also safely encodes + % & # etc.
+    uri += `?q=${encodeURIComponent(soql)}`;
 
     const result = await this.handleResponse(RestAction.GET, uri);
     return result;
@@ -362,7 +361,7 @@ export class SfClient {
     //   case ApiKind.TOOLING:
     //   case ApiKind.COMPOSITE:
     //   case ApiKind.BULK_QUERY:
-    //   case ApiKind.BULK_INJECT:
+    //   case ApiKind.BULK_INGEST:
     //     uri += apiKind + '/';
     //     break;
     //   default:

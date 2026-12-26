@@ -82,15 +82,15 @@ export default class XmlMerge {
   }
 
   public static async logMessage(message: string, logFile: string, ux?: Ux): Promise<void> {
-    if(logFile){
+    if (logFile) {
       if (typeof message === 'string') {
         await fs.appendFile(logFile, `${message}${Constants.EOL}`);
       } else {
         await fs.appendFile(logFile, `${JSON.stringify(message)}${Constants.EOL}`);
       }
-      if (ux) {
-        ux.log(message);
-      }
+    }
+    if (ux) {
+      ux.log(message);
     }
   }
 

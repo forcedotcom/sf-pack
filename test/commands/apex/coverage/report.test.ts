@@ -1,0 +1,150 @@
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import { expect } from 'chai';
+import { readFile, utils } from 'xlsx';
+import Report from '../../../../src/commands/apex/coverage/report.js';
+import Setup from '../../../helpers/setup.js';
+import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
+import { runCommand } from '../../../helpers/command-test.js';
+
+const queueItem = { ApexClassId: '01p000000000001' };
+
+const coverageRows = [
+  {
+    ApexClassOrTriggerId: '01p000000000001',
+    ApexClassOrTrigger: { Name: 'AccountService' },
+    Coverage: { coveredLines: [1, 2, 3], uncoveredLines: [4] },
+  },
+  {
+    ApexClassOrTriggerId: '01p000000000002',
+    ApexClassOrTrigger: { Name: 'ContactTrigger' },
+    Coverage: { coveredLines: [1], uncoveredLines: [2, 3, 4] },
+  },
+  { ApexClassOrTriggerId: '01p000000000003', ApexClassOrTrigger: { Name: 'Empty' } },
+];
+
+const failureRow = {
+  ApexClass: { Name: 'AccountServiceTest' },
+  MethodName: 'testFails',
+  Message: 'System.AssertException',
+  StackTrace: 'Class.AccountServiceTest.testFails: line 9',
+  AsyncApexJobId: '707000000000001',
+  ApexTestRunResultId: '05m000000000001',
+  TestTimestamp: '2026-01-01T00:00:00.000+0000',
+};
+
+describe('apex coverage report Tests', () => {
+  const $$ = new MockTestContext();
+  let mockOrg: MockOrg;
+  const reportPath = path.join(Setup.tmpPath, 'coverage-report-test.xlsx');
+
+  const sheet = (name: string): string[][] => {
+    const wb = readFile(reportPath);
+    return utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1, raw: false });
+  };
+
+  beforeEach(async () => {
+    await fs.mkdir(Setup.tmpPath, { recursive: true });
+    await fs.rm(reportPath, { force: true });
+    mockOrg = new MockOrg($$);
+    await mockOrg.init();
+  });
+
+  afterEach(async () => {
+    await fs.rm(reportPath, { force: true });
+  });
+
+  it('writes coverage, details and failures sheets', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, coverageRows, { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, [failureRow]);
+
+    const { logs, warnings, exitCode } = await runCommand(Report, ['-r', reportPath], $$, mockOrg);
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.deep.equal([
+      'Checking for pending tests...',
+      'Getting Code Coverage Report Data.',
+      `${reportPath} written.`,
+      'Done.',
+    ]);
+
+    const summaryName = `${mockOrg.testData.username} Code Coverage`.slice(0, 31);
+    expect(readFile(reportPath).SheetNames).to.deep.equal([summaryName, 'Code Coverage Details', 'Apex Test Failures']);
+
+    // 4 covered, 4 uncovered of 8 lines in 3 classes
+    expect(sheet(summaryName)).to.deep.equal([
+      ['Total Classes', 'Total Lines', 'Total Covered', 'Total Uncovered', 'Total % Covered'],
+      ['3', '8', '4', '4', '50.000'],
+    ]);
+    expect(sheet('Code Coverage Details')).to.deep.equal([
+      ['Class Name', 'Covered Lines', 'Uncovered Lines', '% Covered'],
+      ['AccountService', '3', '1', '75.000'],
+      ['ContactTrigger', '1', '3', '25.000'],
+      ['Empty', '0', '0', '0.000'],
+    ]);
+    expect(sheet('Apex Test Failures')).to.deep.equal([
+      [
+        'Class Name',
+        'Method Name',
+        'Error Message',
+        'Stack Trace',
+        'AsyncApexJobId',
+        'ApexTestRunResultId',
+        'TestTimestamp',
+      ],
+      [
+        'AccountServiceTest',
+        'testFails',
+        'System.AssertException',
+        'Class.AccountServiceTest.testFails: line 9',
+        '707000000000001',
+        '05m000000000001',
+        '2026-01-01T00:00:00.000+0000',
+      ],
+    ]);
+
+    const failureQuery = mockOrg.soql.find((q) => q.includes('FROM ApexTestResult'));
+    expect(failureQuery).to.include("Outcome='Fail'");
+    expect(failureQuery).to.match(/SystemModstamp >= \d{4}-\d{2}-\d{2}T00:00:00\.000Z/);
+  });
+
+  it('writes a report with only headers when there is no data', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, []);
+
+    const { exitCode } = await runCommand(Report, ['-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    const summaryName = `${mockOrg.testData.username} Code Coverage`.slice(0, 31);
+    expect(sheet(summaryName)[1]).to.deep.equal(['0', '0', '0', '0', '0.000']);
+    expect(sheet('Code Coverage Details')).to.have.length(1);
+    expect(sheet('Apex Test Failures')).to.have.length(1);
+  });
+
+  it('waits for running tests and then reports', async () => {
+    const counts = [2, 0];
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, () => new Array<unknown>(counts.shift() ?? 0).fill(queueItem));
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, []);
+
+    const { exitCode, logs } = await runCommand(Report, ['-r', reportPath, '-w', '5'], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(counts).to.deep.equal([]);
+    expect(logs).to.include(`${reportPath} written.`);
+  });
+
+  it('errors when tests are still running after the wait expires', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, [queueItem, queueItem, queueItem]);
+
+    const { logs, warnings, exitCode } = await runCommand(Report, ['-r', reportPath, '-w', '1'], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['3 Apex Test(s) are still executing - please try again later.']);
+    expect(logs).to.not.include('Getting Code Coverage Report Data.');
+    expect(await fs.stat(reportPath).catch(() => null)).to.equal(null);
+  });
+});

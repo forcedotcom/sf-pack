@@ -125,6 +125,13 @@ describe('Profile Command Tests', () => {
   });
 
   describe('Missing Fields', () => {
+    it('Skips duplicate fields', () => {
+      const dup = [...fieldPermissionsFromQuery, ...fieldPermissionsFromQuery];
+      expect(ProfileDownload.processMissingFieldPermissions(dup)).to.deep.equal([
+        { field: 'Company__c.Name__c', editable: true, readable: true },
+      ]);
+    });
+
     it('Process missing Fields', () => {
       const getFieldPermissions = ProfileDownload.processMissingFieldPermissions(fieldPermissionsFromQuery);
       expect(getFieldPermissions).to.be.an('array');

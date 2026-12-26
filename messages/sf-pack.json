@@ -89,7 +89,7 @@
       },
       "execute": {
         "commandDescription": "\r\nExecutes Apex tests and includes Code Coverage metrics.",
-        "waitDescription": "The optional wait time (minutes) for test execution to complete. A value of -1 means infinite wait. A value of 0 means no wait. The default is %s"
+        "waitDescription": "The optional wait time (minutes) for test execution to complete. A positive value is the total minutes allowed for waiting on already running tests plus the newly queued tests. A value of 0 fails immediately if tests are already running, otherwise queues the tests and returns without waiting. Omitted or -1 (the default is %s) waits without a time limit."
       },
       "report": {
         "commandDescription": "\r\nPull Code Coverage metrics and generates a report.",

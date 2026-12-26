@@ -33,8 +33,9 @@ export default class Clear extends CommandBase {
     const { flags } = await this.parse(Clear);
     this.UX.log('Checking for pending tests...');
 
+    // Wait (without a time limit, as before) for running tests to finish before clearing
     let recordCount = 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.org, null)) {
+    for await (recordCount of SfQuery.waitForApexTests(this.org, null, 0)) {
       if (recordCount === 0) {
         break;
       }

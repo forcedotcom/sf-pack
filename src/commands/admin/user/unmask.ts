@@ -38,7 +38,10 @@ export default class Unmask extends CommandBase {
     let options = new UnmaskOptions();
 
     if (flags.userList) {
-      usernames = flags.userList.split(',');
+      usernames = flags.userList
+        .split(',')
+        .map((u) => u.trim())
+        .filter((u) => u.length > 0);
     } else if (flags.userFile) {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       options = await OptionsFactory.get(UnmaskOptions, flags.userFile);
@@ -47,7 +50,7 @@ export default class Unmask extends CommandBase {
       }
       for (const [org, orgUsers] of options.sandboxes) {
         if (this.orgAlias.toUpperCase() === org.toUpperCase()) {
-          usernames = orgUsers;
+          usernames = (orgUsers ?? []).map((u) => u.trim()).filter((u) => u.length > 0);
           break;
         }
       }
@@ -105,6 +108,11 @@ export default class Unmask extends CommandBase {
         this.UX.log(`\t${name}`);
       }
     }
+    const notFound = foundMap.get(false);
+    if (notFound.length > 0) {
+      this.gotError = true;
+      this.warn(`Users not found: ${notFound.join(', ')}`);
+    }
 
     if (!unmaskUsers || unmaskUsers.length === 0) {
       this.UX.log('No Masked Users Found.');
@@ -135,10 +143,18 @@ export default class Unmask extends CommandBase {
             if (result.success) {
               this.UX.log(`${user.Username as string} ${user.Email as string} => ${user.newEmail as string}`);
             } else {
+              this.gotError = true;
               this.UX.log(`${user.Username as string} ${user.Email as string}`);
-              for (const error of result.errors) {
-                this.UX.log(`\t=> ${error as string}`);
+              const messages: string[] = [];
+              for (const error of result.errors ?? []) {
+                const text =
+                  typeof error === 'string'
+                    ? error
+                    : (error?.message as string) ?? JSON.stringify(error);
+                messages.push(text);
+                this.UX.log(`\t=> ${text}`);
               }
+              this.warn(`Failed to unmask ${user.Username as string}: ${messages.join('; ')}`);
             }
             break;
           }

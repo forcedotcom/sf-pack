@@ -64,7 +64,8 @@ export default class Delete extends CommandBase {
           this.UX.log(`Deleted Workspace(${result.getContent() as string}) for user: '${username}'.`);
         }
       } catch (err) {
-        this.UX.log(`Error Deleting Workspace(s) (${JSON.stringify(workspaceRecords)}) for user: '${username}'.`);
+        this.gotError = true;
+        this.warn(`Error Deleting Workspace(s) (${JSON.stringify(workspaceRecords)}) for user: '${username}'.`);
       }
     }
   }

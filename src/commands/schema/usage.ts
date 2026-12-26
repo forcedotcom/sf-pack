@@ -40,6 +40,7 @@ export default class Usage extends CommandBase {
     const { flags } = await this.parse(Usage);
 
     const customObjects: string[] = [];
+    const missingObjects: string[] = [];
     const usageObjectNames = new Map<string, string>();
     for (const metaName of flags.objects.split(',')) {
       const trimmed: string = metaName.trim();
@@ -57,13 +58,27 @@ export default class Usage extends CommandBase {
         "','"
       )}')`;
       const results = await SfQuery.queryOrg(this.org, query, true);
+      const foundNames = new Set<string>();
       for (const result of results) {
         usageObjectNames.set(result.Id, `${result.DeveloperName as string}${Constants.CUSTOM_SUFFIX}`);
+        foundNames.add((result.DeveloperName as string).toLowerCase());
+      }
+      for (const name of customObjects) {
+        if (!foundNames.has(name.toLowerCase())) {
+          missingObjects.push(`${name}${Constants.CUSTOM_SUFFIX}`);
+        }
       }
     }
 
     if (usageObjectNames.size === 0) {
-      this.raiseError('No metadata types specified.');
+      this.raiseError(
+        missingObjects.length > 0
+          ? `Custom object(s) not found: ${missingObjects.join(', ')}`
+          : 'No metadata types specified.'
+      );
+    }
+    if (missingObjects.length > 0) {
+      this.warn(`Custom object(s) not found: ${missingObjects.join(', ')}`);
     }
 
     const workbookMap = new Map<string, string[][]>();

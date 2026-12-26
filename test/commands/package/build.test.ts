@@ -1,0 +1,23 @@
+import { expect } from 'chai';
+import Build from '../../../src/commands/package/build.js';
+import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
+import { runCommand } from '../../helpers/command-test.js';
+
+describe('package build Tests', () => {
+  const $$ = new MockTestContext();
+  let mockOrg: MockOrg;
+
+  beforeEach(async () => {
+    mockOrg = new MockOrg($$);
+    await mockOrg.init();
+  });
+
+  it('logs its description and exits 0', async () => {
+    const { logs, warnings, exitCode, error, cmdStubs } = await runCommand(Build, [], $$, mockOrg);
+    expect(error).to.be.undefined;
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include('Done.');
+    expect(cmdStubs.info.args.map((a) => String(a[0]))).to.deep.equal([String(Build.description)]);
+  });
+});

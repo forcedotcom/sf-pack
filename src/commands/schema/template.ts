@@ -33,7 +33,6 @@ export default class Template extends CommandBase {
       description: CommandBase.messages.getMessage('schema.template.metadataFlagDescription'),
     }),
     options: Flags.file({
-      char: 'o',
       description: CommandBase.messages.getMessage('schema.template.optionsFlagDescription'),
     }),
     ...CommandBase.commonFlags,
@@ -100,6 +99,7 @@ export default class Template extends CommandBase {
         sheetData.push([...valueRow]);
 
         workbook.set(metaDataType, sheetData);
+        schemas.add(schema.name);
 
       } catch (err) {
         this.UX.log(`FAILED: ${err.message as string}.`);
@@ -107,7 +107,7 @@ export default class Template extends CommandBase {
     }
 
     const reportPathFlag = flags.report as string;
-    const reportFilePath = path.resolve(reportPathFlag || Template.defaultReportPath.replace(/\{ORG\}/, this.orgAlias));
+    const reportFilePath = path.resolve(reportPathFlag || Template.defaultReportPath).replace(/\{ORG\}/, this.orgAlias);
     const ext = path.extname(reportFilePath);
     const fileName = reportFilePath.replace(ext,'');
 
