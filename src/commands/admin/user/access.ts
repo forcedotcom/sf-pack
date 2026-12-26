@@ -153,6 +153,7 @@ export default class Access extends CommandBase {
             permissionSetAssignment.PermissionSet?.Label as string,
             permissionSetAssignment.PermissionSetId as string,
             permissionSetAssignment.PermissionSet?.Profile?.Name as string,
+            permissionSetAssignment.PermissionSet?.ProfileId as string,
             permissionSetAssignment.ExpirationDate as string,
           ]);
         }
@@ -161,7 +162,7 @@ export default class Access extends CommandBase {
       Office.writeXlxsWorkbook(workbookMap, reportPath);
     } catch (err) {
       this.UX.log('Error Writing XLSX Report: ' + JSON.stringify(err.message));
-      this.UX.log('Report: ' + JSON.stringify(workbookMap));
+      this.UX.log('Report: ' + JSON.stringify(Object.fromEntries(workbookMap)));
       throw err;
     }
   }

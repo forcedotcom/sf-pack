@@ -1,16 +1,21 @@
+import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import Setup from '../../../helpers/setup.js';
+import { MockTestContext } from '../../../helpers/mock-org.js';
+import { runCommand } from '../../../helpers/command-test.js';
 import { DeltaOptions } from '../../../../src/helpers/delta-options.js';
 import Utils from '../../../../src/helpers/utils.js';
+import Constants from '../../../../src/helpers/constants.js';
 import Md5 from '../../../../src/commands/source/delta/md5.js';
 
 const bogusMd5FilePath = 'bogus_' + Setup.md5FilePath;
-const md5Provider = new Md5.md5DeltaProvider();
+let md5Provider: InstanceType<typeof Md5.md5DeltaProvider>;
 let testFilesCreated = 0;
 
 describe('Md5DeltaProvider Tests', function () {
   beforeEach(async () => {
+    md5Provider = new Md5.md5DeltaProvider();
     testFilesCreated = 0;
     for await (const testFile of Setup.createTestFiles(Setup.sourceRoot)) {
       expect(testFile).is.not.null;
@@ -20,7 +25,6 @@ describe('Md5DeltaProvider Tests', function () {
     if (await Utils.pathExists(bogusMd5FilePath)) {
       await fs.unlink(bogusMd5FilePath);
     }
-    md5Provider.deltas.clear();
   });
 
   it('Has Name', function () {
@@ -116,6 +120,105 @@ describe('Md5DeltaProvider Tests', function () {
       // OK
       deltaOptions.deleteReportFile = 'delete.txt';
       expect(await md5Provider.validateDeltaOptions(deltaOptions)).to.be.null;
+    });
+  });
+
+  describe('command', function () {
+    const $$ = new MockTestContext();
+    const cmdRoot = path.join(Setup.tmpPath, 'delta-gaps-md5-cmd');
+    const cmdSrc = path.join(cmdRoot, 'src');
+    const cmdDest = path.join(cmdRoot, 'dest');
+    const cmdMd5 = path.join(cmdRoot, 'hashes', 'md5.txt');
+
+    beforeEach(async () => {
+      await fs.rm(cmdRoot, { recursive: true, force: true });
+      await fs.mkdir(cmdSrc, { recursive: true });
+      await fs.writeFile(path.join(cmdSrc, 'one.txt'), '1');
+    });
+    afterEach(async () => {
+      await fs.rm(cmdRoot, { recursive: true, force: true });
+    });
+
+    it('copies new files and creates the md5 file', async () => {
+      const result = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+      expect(result.error).to.be.undefined;
+      expect(result.exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.true;
+      expect(await fs.readFile(cmdMd5, 'utf8')).to.match(/one\.txt=[0-9a-f]{32}/);
+    });
+
+    it('copies nothing when the files match the existing md5 file', async () => {
+      await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+      // md5 of '1'
+      const hashes = `${path.join(cmdSrc, 'one.txt')}=c4ca4238a0b923820dcc509a6f75849b${Constants.EOL}`;
+      await fs.writeFile(cmdMd5, hashes);
+      const result = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+      expect(result.exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.false;
+      expect(await fs.readFile(cmdMd5, 'utf8')).to.equal(hashes);
+    });
+
+    it('takes its settings from an options file', async () => {
+      const optionsFile = path.join(cmdRoot, 'options.json');
+      await fs.writeFile(
+        optionsFile,
+        JSON.stringify({ deltaFilePath: cmdMd5, source: cmdSrc, destination: cmdDest, version: 1 })
+      );
+      const { error } = await runCommand(Md5, ['-o', optionsFile], $$);
+      expect(error).to.be.undefined;
+      expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.true;
+      expect(await Utils.pathExists(cmdMd5)).to.be.true;
+    });
+
+    describe('flags (no options file)', () => {
+      const oneHash = (): string => `${path.join(cmdSrc, 'one.txt')}=c4ca4238a0b923820dcc509a6f75849b${Constants.EOL}`;
+      const seedHashes = async (): Promise<void> => {
+        await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+        await fs.writeFile(cmdMd5, oneHash());
+      };
+
+      it('-f/--force re-copies files that are unchanged', async () => {
+        await seedHashes();
+        const force = path.join(cmdRoot, 'force.txt');
+        await fs.writeFile(force, path.join(cmdSrc, 'one.txt'));
+        const { error } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-f', force], $$);
+        expect(error).to.be.undefined;
+        expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.true;
+      });
+
+      it('-i/--ignore excludes new files listed in the ignore file', async () => {
+        const ignore = path.join(cmdRoot, 'ignore.txt');
+        await fs.writeFile(ignore, path.join(cmdSrc, 'one.txt'));
+        const { error } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-i', ignore], $$);
+        expect(error).to.be.undefined;
+        expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.false;
+      });
+
+      it('-r/--deletereport lists files removed from the source', async () => {
+        const gone = path.join(cmdSrc, 'gone.txt');
+        await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+        await fs.writeFile(cmdMd5, `${gone}=abc${Constants.EOL}`);
+        const report = path.join(cmdRoot, 'deleted.txt');
+        const { error } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-r', report], $$);
+        expect(error).to.be.undefined;
+        expect(Utils.normalizePath((await fs.readFile(report, 'utf8')).trim())).to.equal(Utils.normalizePath(gone));
+      });
+
+      it('-a/--copyfulldir copies the whole directory below the named folder', async () => {
+        await fs.mkdir(path.join(cmdSrc, 'bundles', 'one'), { recursive: true });
+        await fs.writeFile(path.join(cmdSrc, 'bundles', 'one', 'a.txt'), 'a');
+        await fs.writeFile(path.join(cmdSrc, 'bundles', 'one', 'b.txt'), 'b');
+        await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+        await fs.writeFile(
+          cmdMd5,
+          `${oneHash()}${path.join(cmdSrc, 'bundles', 'one', 'b.txt')}=c81e728d9d4c2f636f067f89cc14862c${Constants.EOL}`
+        );
+        // a.txt is new (copied by hash diff); b.txt matches. -a pulls in the sibling.
+        const { error } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-a', 'bundles'], $$);
+        expect(error).to.be.undefined;
+        expect(await Utils.pathExists(path.join(cmdDest, 'bundles', 'one', 'a.txt'))).to.be.true;
+        expect(await Utils.pathExists(path.join(cmdDest, 'bundles', 'one', 'b.txt'))).to.be.true;
+      });
     });
   });
 });

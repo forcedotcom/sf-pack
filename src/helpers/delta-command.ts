@@ -74,8 +74,9 @@ export abstract class DeltaCommandBase extends CommandBase {
       deltaOptions.deltaFilePath = flags.deltaFilePath ?? null;
       deltaOptions.source = flags.source ?? null;
       deltaOptions.destination = flags.destination ?? null;
-      deltaOptions.forceFile = flags.forceFile ?? null;
-      deltaOptions.ignoreFile = flags.ignoreFile ?? null;
+      deltaOptions.forceFile = flags.force ?? null;
+      deltaOptions.ignoreFile = flags.ignore ?? null;
+      deltaOptions.deleteReportFile = flags.deletereport ?? null;
       if (flags.copyfulldir) {
         deltaOptions.fullCopyDirNames = flags.copyfulldir.split(',');
       } else {

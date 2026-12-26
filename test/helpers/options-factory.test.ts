@@ -5,7 +5,7 @@ import Utils from '../../src/helpers/utils.js';
 import { TestOptions } from './options.test.js';
 import Setup from './setup.js';
 
-const optionsPath = Setup.getTmpPath('options.json');
+const optionsPath = Setup.getTmpPath('options-factory-options.json');
 describe('OptionsFactory Tests', () => {
   beforeEach('Cleanup', async () => {
     await Utils.deleteFile(optionsPath);

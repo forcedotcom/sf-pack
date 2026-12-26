@@ -14,7 +14,7 @@ export default class Scaffold extends CommandBase {
   public static examples = [
     `$ sf apex scaffold -u myOrgAlias -s Account,MyObject__c'
     Generates AccountTest.cls & MyObjectTest.cls Apex test classes (and cls-meta files) for the Account & MyObject__c SObject types. Random values assigned to required fields by default`,
-    `$ sf apex scaffold -u myOrgAlias -o scaffold-options.json
+    `$ sf apex scaffold -u myOrgAlias --options scaffold-options.json
     Generates Apex test classes (and cls-meta files) for specified CustomObjects. The specified options file is used.`,
   ];
 
@@ -25,7 +25,6 @@ export default class Scaffold extends CommandBase {
       required: true
     }),
     options: Flags.file({
-      char: 'o',
       description: CommandBase.messages.getMessage('apex.scaffold.optionsFlagDescription'),
     }),
     ...CommandBase.commonFlags,
@@ -180,6 +179,11 @@ export default class Scaffold extends CommandBase {
     for (const [schemaName, schema] of this.schemas) {
       this.UX.log('\t' + schemaName);
       const fileDetails = this.generateTestSetupCode(schemaName, schema, options);
+      if (!fileDetails) {
+        this.gotError = true;
+        this.warn(`Unable to generate test setup code for: ${schemaName}.`);
+        continue;
+      }
 
       await Utils.writeFile(rootPath + `${fileDetails.name as string}.cls`, fileDetails.contents);
 

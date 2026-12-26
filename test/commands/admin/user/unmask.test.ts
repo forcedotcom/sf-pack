@@ -1,0 +1,160 @@
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import { expect } from 'chai';
+import Unmask from '../../../../src/commands/admin/user/unmask.js';
+import Utils, { RestAction } from '../../../../src/helpers/utils.js';
+import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
+import { runCommand } from '../../../helpers/command-test.js';
+import Setup from '../../../helpers/setup.js';
+
+describe('admin user unmask command Tests', () => {
+  const $$ = new MockTestContext();
+  const optionsFile = Setup.getTmpPath('unmask-options.json');
+  let mockOrg: MockOrg;
+
+  const user = (id: string, username: string, email: string): any => ({ Id: id, Username: username, Email: email });
+  const patchCalls = () => mockOrg.restCalls.filter((c) => c.action === RestAction.PATCH);
+
+  beforeEach(async () => {
+    await Utils.mkDirPath(Setup.tmpPath);
+    mockOrg = new MockOrg($$);
+    await mockOrg.init();
+  });
+
+  afterEach(async () => {
+    await Utils.deleteFile(optionsFile);
+  });
+
+  it('removes .invalid from the emails of the users in -l and reports success and failures', async () => {
+    mockOrg.onQuery(/FROM User/, [
+      user('005A', 'a@test.org', 'a@example.com.invalid'),
+      user('005B', 'b@test.org', 'b@example.com.invalid'),
+      user('005C', 'c@test.org', 'c@example.com'),
+    ]);
+    mockOrg.onRest(RestAction.PATCH, /composite\/sobjects\/$/, [
+      { id: '005A', success: true, errors: [] },
+      { id: '005B', success: false, errors: ['INVALID_EMAIL_ADDRESS'] },
+    ]);
+
+    const { logs, warnings, exitCode } = await runCommand(
+      Unmask,
+      ['-l', 'a@test.org,b@test.org,c@test.org,missing@test.org'],
+      $$,
+      mockOrg
+    );
+
+    expect(warnings).to.deep.equal([
+      'Users not found: missing@test.org',
+      'Failed to unmask b@test.org: INVALID_EMAIL_ADDRESS',
+    ]);
+    expect(exitCode).to.equal(1);
+    expect(mockOrg.soql).to.deep.equal([
+      "SELECT Id, username, IsActive, Email FROM User WHERE Username IN ('a@test.org','b@test.org','c@test.org','missing@test.org')",
+    ]);
+    expect(logs).to.include('Unmasking users...');
+    expect(logs).to.include('Retrieving Users...');
+    expect(logs).to.include('User Query Results:');
+    expect(logs).to.include.members(['Found:', 'NOT Found:', '\ta@test.org', '\tmissing@test.org']);
+    expect(logs).to.include('Unmasking Users...');
+    expect(logs).to.include('a@test.org a@example.com.invalid => a@example.com');
+    expect(logs).to.include('b@test.org b@example.com.invalid');
+    expect(logs).to.include('\t=> INVALID_EMAIL_ADDRESS');
+
+    // only masked users are patched; unmasked c@ is left alone
+    expect(patchCalls()).to.have.length(1);
+    expect(patchCalls()[0].data).to.deep.equal({
+      allOrNone: false,
+      records: [
+        { attributes: { type: 'User' }, id: '005A', Email: 'a@example.com' },
+        { attributes: { type: 'User' }, id: '005B', Email: 'b@example.com' },
+      ],
+    });
+  });
+
+  it('trims whitespace around the usernames in -l and ignores empty entries', async () => {
+    mockOrg.onQuery(/FROM User/, [user('005A', 'a@test.org', 'a@example.com')]);
+
+    const { exitCode, warnings } = await runCommand(Unmask, ['-l', 'a@test.org, b@test.org , ,'], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['Users not found: b@test.org']);
+    expect(mockOrg.soql).to.deep.equal([
+      "SELECT Id, username, IsActive, Email FROM User WHERE Username IN ('a@test.org','b@test.org')",
+    ]);
+  });
+
+  it('does nothing when no found user is masked', async () => {
+    mockOrg.onQuery(/FROM User/, [user('005C', 'c@test.org', 'c@example.com')]);
+
+    const { logs, exitCode } = await runCommand(Unmask, ['-l', 'c@test.org'], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include('No Masked Users Found.');
+    expect(logs).to.not.include('Unmasking Users...');
+    expect(patchCalls()).to.have.length(0);
+  });
+
+  it('uses the usernames and userQuery of the -f options file for the target org', async () => {
+    const alias = mockOrg.testData.username;
+    await fs.writeFile(
+      optionsFile,
+      JSON.stringify({
+        userQuery: 'SELECT Id, Username, Email FROM User WHERE IsActive = true',
+        sandboxes: [
+          ['OTHER', ['other@test.org']],
+          [alias.toUpperCase(), [' x@test.org ', 'y@test.org', '  ']],
+        ],
+      })
+    );
+    mockOrg.onQuery(/FROM User/, [user('005X', 'x@test.org', 'x@example.com.invalid')]);
+    mockOrg.onRest(RestAction.PATCH, /composite\/sobjects\/$/, [{ id: '005X', success: true, errors: [] }]);
+
+    const { logs, warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['Users not found: y@test.org']);
+    expect(mockOrg.soql).to.deep.equal([
+      "SELECT Id, Username, Email FROM User WHERE IsActive = true AND Username IN ('x@test.org','y@test.org')",
+    ]);
+    expect(logs).to.include('x@test.org x@example.com.invalid => x@example.com');
+    expect(logs).to.include('NOT Found:');
+    expect(logs).to.include('\ty@test.org');
+  });
+
+  it('errors when the options file has no users for the org', async () => {
+    await fs.writeFile(optionsFile, JSON.stringify({ sandboxes: [['OTHER', ['other@test.org']]] }));
+
+    const { warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['No usernames specified.']);
+    expect(mockOrg.soql).to.have.length(0);
+  });
+
+  it('errors when no users are specified at all', async () => {
+    const { warnings, exitCode } = await runCommand(Unmask, [], $$, mockOrg);
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['No usernames specified.']);
+  });
+
+  it('creates a default options file when -f does not exist', async () => {
+    expect(await Utils.pathExists(optionsFile)).to.be.false;
+    const { warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['No usernames specified.']);
+    const saved = JSON.parse(await Utils.readFile(path.resolve(optionsFile)));
+    expect(saved.userQuery).to.equal('SELECT Id, username, IsActive, Email FROM User');
+    expect(saved.sandboxes.map((s: any[]) => s[0])).to.deep.equal(['SNDBX1', 'SNDBX2', 'SNDBX3']);
+  });
+
+  it('reports an error when the patch request fails', async () => {
+    mockOrg.onQuery(/FROM User/, [user('005A', 'a@test.org', 'a@example.com.invalid')]);
+    mockOrg.onRest(RestAction.PATCH, /composite\/sobjects\/$/, 'server exploded', { code: 500 });
+
+    const { warnings, exitCode } = await runCommand(Unmask, ['-l', 'a@test.org'], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.have.length(1);
+    expect(warnings[0]).to.include('server exploded');
+  });
+});

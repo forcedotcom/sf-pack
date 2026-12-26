@@ -27,7 +27,7 @@ export class TestOptions extends OptionsBase {
   }
 }
 
-const optionsPath = Setup.getTmpPath('options.json');
+const optionsPath = Setup.getTmpPath('options-test-options.json');
 beforeEach('Cleanup', async () => {
   await Utils.deleteFile(optionsPath);
 });

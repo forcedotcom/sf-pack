@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import Utils, { RestAction, RestResult } from '../../src/helpers/utils.js';
 import Constants from '../../src/helpers/constants.js';
 import Setup from './setup.js';
@@ -674,13 +675,33 @@ describe('Utils Test', () => {
       expect(await Utils.getRestResult(RestAction.GET, null)).to.be.undefined;
     });
     it(testName + ' can GET', async () => {
-      const results = await Utils.getRestResult(RestAction.GET, Constants.METADATA_COVERAGE_REPORT_URL);
-      expect(results).to.not.be.null;
-    }).timeout(0);
+      const stub = sinon.stub(Utils, 'httpTransport').resolves({
+        statusCode: 200,
+        headers: { 'content-type': 'application/json' },
+        body: Buffer.from(JSON.stringify(testObject)),
+      });
+      try {
+        const results = await Utils.getRestResult(RestAction.GET, Constants.METADATA_COVERAGE_REPORT_URL);
+        expect(results.isError).to.be.false;
+        expect(results.body).to.deep.equal(testObject);
+        expect(stub.firstCall.args[1]).to.equal(Constants.METADATA_COVERAGE_REPORT_URL);
+      } finally {
+        stub.restore();
+      }
+    });
     it(testName + ' can handle bad URL', async () => {
-      const results = await Utils.getRestResult(RestAction.GET, bogusPath);
-      expect(results.isError).to.be.true;
-    }).timeout(0);
+      const stub = sinon.stub(Utils, 'httpTransport').resolves({
+        statusCode: 404,
+        headers: {},
+        errorMessage: 'Not Found',
+      });
+      try {
+        const results = await Utils.getRestResult(RestAction.GET, bogusPath);
+        expect(results.isError).to.be.true;
+      } finally {
+        stub.restore();
+      }
+    });
   });
 });
 
@@ -713,6 +734,11 @@ describe('writeCSVFile Tests', () => {
 
   const csvFilePath = `${Setup.sourceRoot}/writeCSVFile.csv`;
 
+  before(async () => {
+    // so this describe also passes when run alone (--grep)
+    await Utils.mkDirPath(Setup.sourceRoot);
+  });
+
   beforeEach(async () => {
     await Utils.deleteFile(csvFilePath);
   });
@@ -738,6 +764,18 @@ describe('writeCSVFile Tests', () => {
 
     const exists = await Utils.pathExists(csvFilePath);
     expect(exists).to.be.true;
+    // The file is fully written by the time the promise resolves
+    expect(await Utils.readFile(csvFilePath)).to.equal('"header1","header2"\r\n"value1","value2"\r\n"value3","value4"\r\n');
+  });
+
+  it('Rejects when the file cannot be written', async () => {
+    let error: Error;
+    try {
+      await Utils.writeCSVFile(`${Setup.sourceRoot}/no-such-dir/x/writeCSVFile.csv`, data);
+    } catch (err) {
+      error = err as Error;
+    }
+    expect(error).to.be.instanceOf(Error);
   });
 });
 

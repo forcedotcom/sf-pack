@@ -37,7 +37,6 @@ export default class Profile extends CommandBase {
       required: false,
     }),
     output: Flags.directory({
-      char: 'o',
       description: CommandBase.messages.getMessage('source.profile.outputFoldersFlagDescription'),
       required: false,
     }),

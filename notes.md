@@ -68,6 +68,41 @@ describe('my helper', () => {
 
 Any SOQL or REST call that has no matching route fails the test with an "unmocked" error.
 
+#### Adding a command test
+
+`test/helpers/command-test.ts` runs a command in-process (`Cmd.run(argv, repoRoot)`) with the mocked org and captures its output.
+See `test/commands/apex/coverage/execute.test.ts` for a full example.
+
+```ts
+import { expect } from 'chai';
+import Execute from '../../../../src/commands/apex/coverage/execute.js';
+import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
+import { runCommand } from '../../../helpers/command-test.js';
+
+describe('my command', () => {
+  const $$ = new MockTestContext();
+  let mockOrg: MockOrg;
+
+  beforeEach(async () => {
+    mockOrg = new MockOrg($$);
+    await mockOrg.init();
+  });
+
+  it('logs and exits cleanly', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    // runCommand adds --target-org for you
+    const { logs, warnings, exitCode } = await runCommand(Execute, ['-w', '0'], $$, mockOrg);
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include('Apex Tests Queued');
+  });
+});
+```
+
+`runCommand` returns `{ logs, warnings, exitCode, json, tables, error, uxStubs, cmdStubs }`.
+Command errors do not throw: `CommandBase` turns them into a warning and `exitCode` 1.
+`process.exitCode` is restored after each run.
+
 ### Integration tests (NUTs) against a scratch org
 The real-org tests live in `test/nuts/**/*.nut.ts` and use `@salesforce/cli-plugins-testkit`.
 They are separate from the unit tests; `yarn test` never runs them.

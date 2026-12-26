@@ -96,7 +96,8 @@ export default class Post extends FileBase {
         result.id = saveResult.id;
       } else {
         const saveError = saveResult as unknown as SaveError;
-        result.code = Number(saveError.errorCode);
+        result.isError = true;
+        result.code = 400;
         result.body = JSON.stringify(saveError);
       }
       return result;
