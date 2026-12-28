@@ -10,15 +10,14 @@ export default class EventLog extends CommandBase {
   public static description = CommandBase.messages.getMessage('api.eventlog.commandDescription');
 
   public static examples = [
-    `$ sf api eventlog  -u myOrgAlias -o options/eventlog-options.json
+    `$ sf api eventlog  -u myOrgAlias --options options/eventlog-options.json
     Retrieves the EventLog files from the myOrgAlias Org for the option specified in the options/eventlog-options.json file.
-    $ sf api eventlog -o options/eventlog-options.json
+    $ sf api eventlog --options options/eventlog-options.json
     Retrieves the EventLog files from the default Org for the option specified in the options/eventlog-options.json file.`,
   ];
 
   public static readonly flags = {
     options: Flags.string({
-      char: 'o',
       description: CommandBase.messages.getMessage('api.eventlog.optionsFlagDescription')
     }),
     ...CommandBase.commonFlags,
@@ -70,16 +69,20 @@ export default class EventLog extends CommandBase {
           continue;
         }
         
-        const result = await sfClient.getById('EventLogFile.LogFile', eventLog.Id as string);
-        if(result.code !== 200) {
-          this.UX.log(`Error getting LogFile for Id: ${eventLog.Id}.`);
-          this.UX.log(JSON.stringify(result));
-          continue;
-        }
-        const outFilePath: string = path.join(options.outputFolder,`${eventLog.Id}.csv`);
+        // A failure on one log file must not prevent the remaining files from being retrieved
+        try {
+          const result = await sfClient.getById('EventLogFile.LogFile', eventLog.Id as string);
+          if(result.code !== 200) {
+            throw new Error(`Error getting LogFile for Id: ${eventLog.Id}. ${JSON.stringify(result)}`);
+          }
+          const outFilePath: string = path.join(options.outputFolder,`${eventLog.Id}.csv`);
 
-        this.UX.log(`Writing EventLogFile: ${outFilePath}`);
-        await Utils.writeFile(outFilePath, result.getContent());
+          this.UX.log(`Writing EventLogFile: ${outFilePath}`);
+          await Utils.writeFile(outFilePath, result.getContent());
+        } catch (err) {
+          this.gotError = true;
+          this.warn(`Failed to retrieve EventLogFile Id: ${eventLog.Id}: ${(err as Error).message}`);
+        }
       }
     }
   }

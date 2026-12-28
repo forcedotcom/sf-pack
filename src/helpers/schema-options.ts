@@ -23,7 +23,7 @@ export default class SchemaOptions extends OptionsBase {
     }
     const outputDefs = sheetName
       ? this.outputDefMap.get(sheetName)
-      : this.outputDefMap.get(this.outputDefMap.keys[0] as string);
+      : this.outputDefMap.get(this.outputDefMap.keys().next().value as string);
 
     if (outputDefs) {
       for (const outputDef of outputDefs) {
@@ -45,7 +45,7 @@ export default class SchemaOptions extends OptionsBase {
     const fields: string[] = [];
     const outputDefs = sheetName
       ? this.outputDefMap.get(sheetName)
-      : this.outputDefMap.get(this.outputDefMap.keys[0] as string);
+      : this.outputDefMap.get(this.outputDefMap.keys().next().value as string);
 
     const entDefSearch = `${SchemaUtils.ENTITY_DEFINITION}.`;
     if (outputDefs) {
@@ -68,7 +68,7 @@ export default class SchemaOptions extends OptionsBase {
     const defMap = new Map<string, string>();
     const outputDefs = sheetName
       ? this.outputDefMap.get(sheetName)
-      : this.outputDefMap.get(this.outputDefMap.keys[0] as string);
+      : this.outputDefMap.get(this.outputDefMap.keys().next().value as string);
 
     if (outputDefs) {
       for (const outputDef of outputDefs) {

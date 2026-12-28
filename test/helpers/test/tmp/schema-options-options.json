@@ -1,0 +1,21 @@
+{
+  "excludeCustomObjectNames": [],
+  "includeCustomObjectNames": [],
+  "excludeFieldIfTrueFilter": "",
+  "includeValidationRules": false,
+  "outputDefMap": [
+    [
+      "fields",
+      [
+        "SchemaName|schema.name",
+        "FieldName|ctx.name",
+        "Label|schema.label",
+        "Datatype|schema.type",
+        "Length|schema.length",
+        "HelpText|schema.inlineHelpText",
+        "PicklistValues|getPicklistValues(ctx).join(',')",
+        "PicklistValueDefault|getPicklistDefaultValue(ctx)"
+      ]
+    ]
+  ]
+}

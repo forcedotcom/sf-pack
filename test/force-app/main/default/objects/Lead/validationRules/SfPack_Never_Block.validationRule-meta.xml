@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>SfPack_Never_Block</fullName>
+    <active>true</active>
+    <description>Test-only rule used by the sf-pack NUTs. The condition never matches real data so it can never block an insert.</description>
+    <errorConditionFormula>Company = &apos;SFPACK_BLOCK&apos;</errorConditionFormula>
+    <errorDisplayField>Company</errorDisplayField>
+    <errorMessage>sf-pack test validation rule (never expected to fire).</errorMessage>
+</ValidationRule>

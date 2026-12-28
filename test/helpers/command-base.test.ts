@@ -6,6 +6,7 @@ import { Ux } from '@salesforce/sf-plugins-core';
 import { ConditionalError, CommandBase } from '../../src/helpers/command-base.js';
 import Utils from '../../src/helpers/utils.js';
 import Setup from './setup.js';
+import { MockOrg, MockTestContext } from './mock-org.js';
 
 export class TestError extends Error {}
 export class TestCommand extends CommandBase {
@@ -62,18 +63,16 @@ describe('ConditionalError Tests', () => {
 });
 
 describe('CommandBase', () => {
+  const $$ = new MockTestContext();
   let command: TestCommand = null;
 
-  before('Create Command', async () => {
-    if (Setup.username) {
-      command = new TestCommand(['-u', Setup.username], new Config(null));
-    }
+  beforeEach('Create Command', async () => {
+    const mockOrg = new MockOrg($$);
+    command = new TestCommand([], new Config(null));
+    command.org = await mockOrg.init();
   });
 
-  it('Can create instance', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can create instance', () => {
     expect(command).to.not.be.null;
     expect(command.testConnection).to.not.be.null;
     expect(command.testOrg).to.not.be.null;
@@ -82,30 +81,21 @@ describe('CommandBase', () => {
     expect(command.testUX).to.not.be.null;
   });
 
-  it('Can raiseError Handle Nulls', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can raiseError Handle Nulls', () => {
     const error: ConditionalError = command.testRaiseError();
     expect(error).to.not.be.null;
     expect(error.message).equals('');
     expect(error.isRethrown).equals(false);
-  }).timeout(0);
+  });
 
-  it('Can raiseError', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can raiseError', () => {
     const error: ConditionalError = command.testRaiseError('test error');
     expect(error).to.not.be.null;
     expect(error.message).equals('test error');
     expect(error.isRethrown).equals(false);
   });
 
-  it('Can errorHandler Handle Nulls', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle Nulls', () => {
     try {
       command.testErrorHandler(null, false);
     } catch (ex) {
@@ -113,10 +103,7 @@ describe('CommandBase', () => {
     }
   });
 
-  it('Can errorHandler Handle Error ', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle Error ', () => {
     try {
       const err = new Error('error');
       command.testErrorHandler(err, false);
@@ -125,10 +112,7 @@ describe('CommandBase', () => {
     }
   });
 
-  it('Can errorHandler Handle and Rethrow Error ', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle and Rethrow Error ', () => {
     try {
       const err = new Error('error');
       command.testErrorHandler(err, true);
@@ -137,10 +121,7 @@ describe('CommandBase', () => {
       // ex was re-thrown
     }
   });
-  it('Can errorHandler Handle ConditionalError ', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle ConditionalError ', () => {
     try {
       const err = new ConditionalError('error');
       command.testErrorHandler(err, false);
@@ -149,10 +130,7 @@ describe('CommandBase', () => {
     }
   });
 
-  it('Can errorHandler Handle and Rethrow ConditionalError ', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle and Rethrow ConditionalError ', () => {
     try {
       const err = new ConditionalError('error');
       command.testErrorHandler(err, true);
@@ -161,10 +139,7 @@ describe('CommandBase', () => {
       // ex was re-thrown
     }
   });
-  it('Can errorHandler Handle TestError ', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle TestError ', () => {
     try {
       const err = new TestError('error');
       command.testErrorHandler(err, false);
@@ -173,10 +148,7 @@ describe('CommandBase', () => {
     }
   });
 
-  it('Can errorHandler Handle and Rethrow TestError ', function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can errorHandler Handle and Rethrow TestError ', () => {
     try {
       const err = new TestError('error');
       command.testErrorHandler(err, true);
@@ -186,10 +158,7 @@ describe('CommandBase', () => {
     }
   });
 
-  it('Can run', async function () {
-    if (!command) {
-      this.skip();
-    }
+  it('Can run', async () => {
     await command.run();
   });
 });

@@ -6,7 +6,6 @@ import {
   FileProperties,
 } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
-import { ensureArray } from '@salesforce/ts-types';
 import { AuthInfo, Connection, Org, AuthFields } from '@salesforce/core';
 import { ConfigAggregator, ConfigInfo } from '@salesforce/core';
 import Utils, { RestResult } from './utils.js';
@@ -36,7 +35,7 @@ export class SfJobInfo {
       return null;
     }
     const jobInfo = new SfJobInfo();
-    jobInfo.createdDate = Date.now.toString();
+    jobInfo.createdDate = new Date().toISOString();
     if (result.isError) {
       jobInfo.state = 'Failed';
     } else {
@@ -93,7 +92,12 @@ export class SfTasks {
       return null;
     }
     const response: DescribeMetadataResult = await org.getConnection().metadata.describe();
-    return !response?.metadataObjects ? [] : ensureArray(response.metadataObjects);
+    const objects = response?.metadataObjects;
+    if (!objects) {
+      return [];
+    }
+    // The Metadata API returns a single object (not an array) when there is only one result
+    return Array.isArray(objects) ? objects : [objects];
   }
 
   public static async *getTypesForPackage(
@@ -251,18 +255,26 @@ export class SfTasks {
     const uri = `${await client.getBaseUri(jobInfo.jobKind)}${jobInfo.id}`;
     const result = await client.doAction(RestAction.GET, uri);
 
+    // Carry the job's identity and poll bookkeeping forward
     const newJobInfo = new SfJobInfo();
     newJobInfo.id = jobInfo.id;
-    newJobInfo.state = result.body.state;
-    newJobInfo.createdDate = result.body.createdDate;
-    newJobInfo.statusCount++;
-    switch (result.body.state) {
-      case 'JobComplete':
-        newJobInfo.state = 'Complete';
-        break;
-      default:
-        newJobInfo.state = result.body.state;
-        break;
+    newJobInfo.batchId = jobInfo.batchId;
+    newJobInfo.jobKind = jobInfo.jobKind;
+    newJobInfo.maxStatusCount = jobInfo.maxStatusCount;
+    newJobInfo.statusCount = jobInfo.statusCount + 1;
+    newJobInfo.createdDate = result.body?.createdDate ?? jobInfo.createdDate;
+    if (result.isError) {
+      newJobInfo.state = 'Failed';
+    } else {
+      switch (result.body.state) {
+        // The Bulk API 2.0 reports 'JobComplete'. isDone() recognizes 'Completed'.
+        case 'JobComplete':
+          newJobInfo.state = 'Completed';
+          break;
+        default:
+          newJobInfo.state = result.body.state;
+          break;
+      }
     }
     return newJobInfo;
   }
@@ -277,13 +289,15 @@ export class SfTasks {
       return null;
     }
     const maxCounter = (maxWaitSeconds * 1000) / sleepMilliseconds;
+    // Work on a copy so the caller's jobInfo is not mutated
+    jobInfo = Object.assign(new SfJobInfo(), jobInfo);
     jobInfo.statusCount = 0;
-    while ((maxCounter <= 0 || jobInfo.statusCount <= maxCounter) && !jobInfo.isDone()) {
+    jobInfo.maxStatusCount = maxCounter;
+    while ((maxCounter <= 0 || jobInfo.statusCount < maxCounter) && !jobInfo.isDone()) {
       await Utils.sleep(sleepMilliseconds);
 
+      // getBulkJobStatus increments statusCount (accumulates across polls)
       jobInfo = await SfTasks.getBulkJobStatus(org, jobInfo);
-      jobInfo.maxStatusCount = maxCounter;
-      jobInfo.statusCount++;
 
       yield jobInfo;
     }

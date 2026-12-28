@@ -59,7 +59,12 @@ export default class Get extends FileBase {
       if(ext) {
         outFilePath += '.' + ext;
       } else {
-        this.UX.log(`Error: the column named '${this.flags.ext}' does not exist.`);    
+        const hasColumn = Object.prototype.hasOwnProperty.call(recordRaw, this.flags.ext);
+        this.UX.log(
+          hasColumn
+            ? `Warning: the column named '${this.flags.ext}' has no value for ${id}; no extension appended.`
+            : `Error: the column named '${this.flags.ext}' does not exist.`
+        );
       }
     }
     // optionally append file ext

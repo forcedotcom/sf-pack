@@ -25,7 +25,9 @@ export default class Git extends CommandBase {
             M: string;
             D: string;
         };
+        readonly PAIRED_METADATA_SUFFIXES: string[];
         getFullCopyPath(filePath: string, fullCopyDirNames: string[], allowFullCopyPathWithExt?: boolean): string | null;
+        getMetadataPair(filePath: string): string[] | null;
     };
     static readonly flags: any;
     protected name: string;

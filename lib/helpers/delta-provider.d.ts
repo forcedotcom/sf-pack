@@ -11,13 +11,13 @@ export declare abstract class DeltaProvider {
         M: string;
         D: string;
     };
+    static readonly PAIRED_METADATA_SUFFIXES: string[];
     deltaOptions: DeltaOptions;
     logFilePath: string;
     abstract name: string;
     abstract deltaLineToken: string;
     abstract deltas: Map<string, any>;
     static getFullCopyPath(filePath: string, fullCopyDirNames: string[], allowFullCopyPathWithExt?: boolean): string | null;
-    static readonly PAIRED_METADATA_SUFFIXES: string[];
     static getMetadataPair(filePath: string): string[] | null;
     run(deltaOptions: DeltaOptions): Promise<any>;
     loadDeltaFile(deltaFilePath?: string): Promise<void>;

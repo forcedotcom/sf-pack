@@ -62,6 +62,10 @@ export default class Permissions extends CommandBase {
   protected permissions: Map<string, PermissionSet>;
   protected reportHeaders: string[];
 
+  protected static getPermissionKey(permSet: PermissionSet): string {
+    return `${permSet.isProfile ? 'Profile' : 'PermissionSet'}:${permSet.name}`;
+  }
+
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Permissions);
     if (!flags.source) {
@@ -124,6 +128,7 @@ export default class Permissions extends CommandBase {
     const metaDataToPermissionsMap = new Map<string, string[][]>();
     for (const [permissionSetName, permissionSet] of this.permissions) {
       const permSetObject: Map<string, MetaDataPermission> = permissionSet[`${permCollectionPropertyName}`] || [];
+      // permissionSetName is the internal (type + name) key
       // Add permissions for each metadata object
       for (const [apiName, perm] of permSetObject) {
         if (!metaDataToPermissionsMap.has(apiName)) {
@@ -167,8 +172,12 @@ export default class Permissions extends CommandBase {
       columns.push(entry[0] as string);
       typeRow.push('');
     }
-    for (const [permName, permSet] of this.permissions) {
-      columns.push(permName);
+    // Internal column keys (type + name) so a profile and a permission set with the same name don't collide.
+    // The displayed header is just the readable name; the 'Type' row tells them apart.
+    const columnKeys = new Array<string>(columns.length).fill(undefined);
+    for (const [permKey, permSet] of this.permissions) {
+      columns.push(permSet.name);
+      columnKeys.push(permKey);
       typeRow.push(permSet.isProfile ? 'Profile' : 'Permission Set');
     }
 
@@ -199,16 +208,14 @@ export default class Permissions extends CommandBase {
     for (const [apiName, permDatas] of metaDataToPermissionsMap) {
       // Add one to row index to account for header row
       const rowIndex = rows.indexOf(apiName);
-      // Compare to zero NOT -1 since we added one above....
-      if (rowIndex === 0) {
+      if (rowIndex === -1) {
         this.raiseError(`Unable to find apiName:'${apiName}' in row collection`);
       }
 
       for (const permData of permDatas) {
         // Add one to col index to account for header row
-        const colIndex = columns.indexOf(permData[0]);
-        // Compare to zero NOT -1 since we added one above....
-        if (colIndex === 0) {
+        const colIndex = columnKeys.indexOf(permData[0]);
+        if (colIndex === -1) {
           this.raiseError(`Unable to find name:'${permData[0]}' in header collection`);
         }
 
@@ -239,6 +246,6 @@ export default class Permissions extends CommandBase {
 
   protected processPermissionSetMeta(filePath: string, json: any): void {
     const permSet = PermissionSet.fromJson(filePath, json);
-    this.permissions.set(permSet.name, permSet);
+    this.permissions.set(Permissions.getPermissionKey(permSet), permSet);
   }
 }
