@@ -38,7 +38,7 @@ describe('Md5DeltaProvider Tests', function () {
   describe('loadDeltaFile Tests', function () {
     it('Can handle null', async function () {
       expect(md5Provider.deltas.size).equals(0);
-      await md5Provider.loadDeltaFile(null);
+      await md5Provider.loadDeltaFile(null as unknown as string);
       expect(md5Provider.deltas.size).equals(0);
     });
     it('Can load md5 diff file', async function () {

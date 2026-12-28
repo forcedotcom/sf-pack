@@ -71,7 +71,7 @@ describe('SchemaUtils Tests', () => {
   let testOptions: SchemaOptions;
 
   beforeEach(async () => {
-    testOptions = await OptionsFactory.get(SchemaOptions);
+    testOptions = (await OptionsFactory.get(SchemaOptions))!;
     testOptions.outputDefMap.clear();
     testOptions.outputDefMap.set('fields', [
       `SchemaName|${SchemaUtils.CONTEXT_SCHEMA}.name`,
@@ -100,34 +100,30 @@ describe('SchemaUtils Tests', () => {
   });
   describe('getDynamicSchemaData Tests', () => {
     it('Can Handle Nulls', () => {
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
-      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(null, null, null))).to.throw(
+      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(null, null as unknown as string, null as unknown as any[]))).to.throw(
         'The schema argument cannot be null.'
       );
     });
     it('Can Handle bad schema', () => {
-      const schemaTest = {};
+      const schemaTest: any = {};
       schemaTest['test'] = [];
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
-      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, null, null))).to.throw(
+      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, null as unknown as string, null as unknown as any[]))).to.throw(
         'The schema argument does not contains a fields member.'
       );
     });
 
     it('Can Handle Null code', () => {
-      const schemaTest = {};
+      const schemaTest: any = {};
       schemaTest['fields'] = [];
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
-      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, null, null))).to.throw(
+      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, null as unknown as string, null as unknown as any[]))).to.throw(
         'The dynamicCode argument cannot be null.'
       );
     });
 
     it('Can Handle Null Collection', () => {
-      const schemaTest = {};
+      const schemaTest: any = {};
       schemaTest['fields'] = [];
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
-      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, 'dynamic code', null))).to.throw(
+      expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, 'dynamic code', null as unknown as any[]))).to.throw(
         'The collection argument cannot be null.'
       );
     });
@@ -135,7 +131,7 @@ describe('SchemaUtils Tests', () => {
     it('Works with schema', () => {
       testOptions.excludeFieldIfTrueFilter = '';
       for (const [name, outputDefs] of testOptions.outputDefMap) {
-        const collection: any[] = schema[name];
+        const collection: any[] = (schema as Record<string, any>)[name];
         expect(collection).to.not.be.null;
 
         const code = testOptions.getDynamicCode(name);
@@ -155,7 +151,7 @@ describe('SchemaUtils Tests', () => {
       for (const row of SchemaUtils.getDynamicSchemaData(schema, code, schema.fields)) {
         expect(row).is.not.null;
         if (row.length !== 0) {
-          expect(row.length).equals(outputDefs.length);
+          expect(row.length).equals(outputDefs!.length);
           rows.push(row);
         }
       }

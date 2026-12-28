@@ -5,8 +5,8 @@ export default class Clear extends CommandBase {
     static defaultMetadataTypes: string[];
     static examples: string[];
     static readonly flags: {
-        metadatas: import("@oclif/core/interfaces").OptionFlag<string, import("@oclif/core/interfaces").CustomOptions>;
-        classOrTriggerNames: import("@oclif/core/interfaces").OptionFlag<string, import("@oclif/core/interfaces").CustomOptions>;
+        metadatas: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
+        classOrTriggerNames: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
     protected runInternal(): Promise<void>;
 }

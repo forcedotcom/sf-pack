@@ -14,7 +14,7 @@ import { ScaffoldOptions } from '../../../src/helpers/scaffold-options.js';
 const simpleName = 'template__c';
 const sObjectJsonFilePath = path.join(Setup.testFilesPath, simpleName + '.json');
 const templateObject = await Setup.loadDescribeSObjectResult(sObjectJsonFilePath);
-let scaffoldOptions: ScaffoldOptions = null;
+let scaffoldOptions: ScaffoldOptions = null as unknown as ScaffoldOptions;
 
 describe('Scaffold Tests', function () {
   beforeEach(async () => {
@@ -50,7 +50,7 @@ describe('Scaffold Tests', function () {
     expect(result).to.not.be.null;
 
     const fields = scaffoldOptions.removeExcluded(templateObject.fields);
-    const fieldNames = Array.from(result.keys());
+    const fieldNames = Array.from(result!.keys());
     
     // for(const field of templateObject.fields) {
     //   expect(fieldNames).to.include(field.name, `Unable to find Field name: ${}`)
@@ -64,7 +64,7 @@ describe('Scaffold Tests', function () {
     const apexFor = (fields: any[]): Map<string, string> => {
       const options = new ScaffoldOptions();
       options.excludeRules = new Map();
-      return Scaffold.generateObjectApex({ name: 'Thing__c', fields } as unknown as DescribeSObjectResult, options);
+      return Scaffold.generateObjectApex({ name: 'Thing__c', fields } as unknown as DescribeSObjectResult, options)!;
     };
 
     it('quotes string-like values', () => {
@@ -112,7 +112,7 @@ describe('Scaffold Tests', function () {
         } as unknown as DescribeSObjectResult,
         options
       );
-      expect(Array.from(result.keys())).to.deep.equal(['Weird__c']);
+      expect(Array.from(result!.keys())).to.deep.equal(['Weird__c']);
     });
   });
 
@@ -125,9 +125,9 @@ describe('Scaffold Tests', function () {
     });
 
     it('returns undefined without all of its arguments', () => {
-      expect(scaffold.generateTestSetupCode(null, templateObject, options)).to.be.undefined;
-      expect(scaffold.generateTestSetupCode('x', null, options)).to.be.undefined;
-      expect(scaffold.generateTestSetupCode('x', templateObject, null)).to.be.undefined;
+      expect(scaffold.generateTestSetupCode(null as unknown as string, templateObject, options)).to.be.undefined;
+      expect(scaffold.generateTestSetupCode('x', null as unknown as DescribeSObjectResult, options)).to.be.undefined;
+      expect(scaffold.generateTestSetupCode('x', templateObject, null as unknown as ScaffoldOptions)).to.be.undefined;
     });
 
     it('generates a test class with a comma separated, sorted field list', () => {

@@ -57,10 +57,10 @@ export default class Usage extends CommandBase {
       const query = `SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName IN ('${customObjects.join(
         "','"
       )}')`;
-      const results = await SfQuery.queryOrg(this.org, query, true);
+      const results = await SfQuery.queryOrg(this.requiredOrg, query, true);
       const foundNames = new Set<string>();
       for (const result of results) {
-        usageObjectNames.set(result.Id, `${result.DeveloperName as string}${Constants.CUSTOM_SUFFIX}`);
+        usageObjectNames.set(result.Id as string, `${result.DeveloperName as string}${Constants.CUSTOM_SUFFIX}`);
         foundNames.add((result.DeveloperName as string).toLowerCase());
       }
       for (const name of customObjects) {
@@ -86,8 +86,8 @@ export default class Usage extends CommandBase {
     for (const nameOrId of usageObjectNames.keys()) {
       let query = `SELECT Id, DeveloperName FROM CustomField WHERE TableEnumOrId = '${nameOrId}'`;
       const fieldMap = new Map<string, string>();
-      for (const result of await SfQuery.queryOrg(this.org, query, true)) {
-        fieldMap.set(result.Id, result.DeveloperName as string);
+      for (const result of await SfQuery.queryOrg(this.requiredOrg, query, true)) {
+        fieldMap.set(result.Id as string, result.DeveloperName as string);
       }
       query = `
           SELECT RefMetadataComponentName, MetadataComponentType, MetadataComponentName
@@ -98,25 +98,25 @@ export default class Usage extends CommandBase {
           ORDER By RefMetadataComponentName`;
 
       const usageData = [['Field Name', 'Reference Type', 'Reference Name']];
-      for (const result of await SfQuery.queryOrg(this.org, query, true)) {
+      for (const result of await SfQuery.queryOrg(this.requiredOrg, query, true)) {
         usageData.push([
           result.RefMetadataComponentName as string,
           result.MetadataComponentType as string,
           result.MetadataComponentName as string,
         ]);
       }
-      workbookMap.set(usageObjectNames.get(nameOrId), usageData);
+      workbookMap.set(usageObjectNames.get(nameOrId) ?? nameOrId, usageData);
     }
 
     const reportPath = path
       .resolve((flags.report as string) || Usage.defaultReportPath)
-      .replace(/\{ORG\}/, this.orgAlias);
+      .replace(/\{ORG\}/, this.orgAlias ?? '');
 
     this.UX.log(`Writing CustomField usage report: ${reportPath}`);
     try {
       Office.writeXlxsWorkbook(workbookMap, reportPath);
     } catch (err) {
-      this.UX.log('Error writing usage report: ' + JSON.stringify(err.message));
+      this.UX.log('Error writing usage report: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       throw err;
     }
   }

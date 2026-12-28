@@ -55,7 +55,6 @@ export default class XmlMerge {
     } catch (err) {
       await this.logMessage(err as string, logFilePath, ux);
     }
-    /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
     return results?.destination;
   }
 
@@ -68,7 +67,6 @@ export default class XmlMerge {
       merged = sourceXml;
     }
     await Utils.writeObjectToXmlFile(destinationXmlFile, merged);
-    /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
     return merged;
   }
 
@@ -81,7 +79,7 @@ export default class XmlMerge {
     return null;
   }
 
-  public static async logMessage(message: string, logFile: string, ux?: Ux): Promise<void> {
+  public static async logMessage(message: string, logFile?: string, ux?: Ux): Promise<void> {
     if (logFile) {
       if (typeof message === 'string') {
         await fs.appendFile(logFile, `${message}${Constants.EOL}`);

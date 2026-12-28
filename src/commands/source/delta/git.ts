@@ -40,7 +40,7 @@ export default class Git extends CommandBase {
         yield new Delta(deltaKind, deltaFile);
       }
     }
-    public async validateDeltaOptions(deltaOptions: DeltaOptions): Promise<string> {
+    public async validateDeltaOptions(deltaOptions: DeltaOptions): Promise<string | null> {
       // Currently we don't allow creating the git-diff file
       if (!deltaOptions.deltaFilePath || !(await Utils.pathExists(deltaOptions.deltaFilePath))) {
         return 'No delta -g(it) file specified or specified file does not exist.';

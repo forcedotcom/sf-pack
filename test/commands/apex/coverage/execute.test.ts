@@ -161,7 +161,7 @@ describe('apex coverage execute Tests', () => {
     const original = SfQuery.waitForApexTests.bind(SfQuery);
     const limits: number[] = [];
     $$.SANDBOX.stub(SfQuery, 'waitForApexTests').callsFake((org, jobId, seconds) => {
-      limits.push(seconds);
+      limits.push(seconds!);
       if (!jobId) {
         // pretend the pre-check used 40 seconds
         offsetMs += 40_000;

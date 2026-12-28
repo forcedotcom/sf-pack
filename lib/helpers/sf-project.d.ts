@@ -1,5 +1,5 @@
 export declare class PackageDirectory {
-    path: string;
+    path: string | null;
     default: boolean;
 }
 export default class SfProject {
@@ -11,5 +11,5 @@ export default class SfProject {
     constructor();
     static default(): Promise<SfProject>;
     static deserialize(projectFilePath?: string): Promise<SfProject>;
-    getDefaultDirectory(): string;
+    getDefaultDirectory(): string | null;
 }

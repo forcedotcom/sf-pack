@@ -117,10 +117,10 @@ describe('Sf Core Tests', () => {
       } as Field);
     };
     it('Can Handle Null', () => {
-      expect(SfCore.generateValue(null)).is.null;
+      expect(SfCore.generateValue(null as unknown as Field)).is.null;
     });
     it('Can Handle Undefined', () => {
-      expect(SfCore.generateValue(undefined)).is.undefined;
+      expect(SfCore.generateValue(undefined as unknown as Field)).is.undefined;
     });
     
     it('Can Create string-like', () => {
@@ -327,6 +327,15 @@ describe('Sf Core Tests', () => {
       expect(value).to.contain('ext', `${typeName} value (${value}) missing 'ext'`);
     });
 
+    it('Can Handle picklist-ish without picklist values', () => {
+      for (const typeName of ['picklist', 'multipicklist']) {
+        const field = createField(typeName);
+        expect(SfCore.generateValue(field)).to.equal(`No picklist Values for: ${field.name} (${typeName})`);
+        field.picklistValues = [];
+        expect(SfCore.generateValue(field)).to.equal(`No picklist Values for: ${field.name} (${typeName})`);
+      }
+    });
+
     it('Can Create picklist-ish', () => {
       const picklistObjects = [
         { 
@@ -405,7 +414,7 @@ describe('Sf Core Tests', () => {
     });
 
     it('Can Create All?', async () => {
-      const json = JSON.parse(await Utils.readFile(Setup.fieldsJsonFile));
+      const json = JSON.parse((await Utils.readFile(Setup.fieldsJsonFile))!);
       for(const fieldJSON of json.fields) {
         const field = fieldJSON as Field;
         const value = SfCore.generateValue(field);

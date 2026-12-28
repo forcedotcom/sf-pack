@@ -12,7 +12,7 @@ export default class Md5 extends CommandBase {
             getMessage(name: string): string;
             diff(source: string): AsyncGenerator<Delta, any, any>;
             deltaOptions: import("../../../helpers/delta-options.js").DeltaOptions;
-            logFilePath: string;
+            logFilePath: string | undefined;
             run(deltaOptions: import("../../../helpers/delta-options.js").DeltaOptions): Promise<any>;
             loadDeltaFile(deltaFilePath?: string): Promise<void>;
             logMessage(message: string, includeConsole?: boolean): Promise<void>;

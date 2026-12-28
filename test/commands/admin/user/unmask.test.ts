@@ -142,7 +142,7 @@ describe('admin user unmask command Tests', () => {
     const { warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
     expect(exitCode).to.equal(1);
     expect(warnings).to.deep.equal(['No usernames specified.']);
-    const saved = JSON.parse(await Utils.readFile(path.resolve(optionsFile)));
+    const saved = JSON.parse((await Utils.readFile(path.resolve(optionsFile)))!);
     expect(saved.userQuery).to.equal('SELECT Id, username, IsActive, Email FROM User');
     expect(saved.sandboxes.map((s: any[]) => s[0])).to.deep.equal(['SNDBX1', 'SNDBX2', 'SNDBX3']);
   });

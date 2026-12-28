@@ -28,17 +28,17 @@ describe('EventLogOptions Tests', () => {
 
   it('writes a default options file when the file does not exist', async () => {
     const options = await OptionsFactory.get(EventLogOptions, optionsPath);
-    expect(options.outputFolder).to.equal('./');
+    expect(options!.outputFolder).to.equal('./');
     const saved = JSON.parse(await fs.readFile(optionsPath, 'utf8'));
-    expect(saved).to.deep.equal({ soqlQuery: options.soqlQuery, outputFolder: './' });
+    expect(saved).to.deep.equal({ soqlQuery: options!.soqlQuery, outputFolder: './' });
   });
 
   it('reads an existing options file', async () => {
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(optionsPath, JSON.stringify({ soqlQuery: 'SELECT Id FROM EventLogFile', outputFolder: 'out' }));
     const options = await OptionsFactory.get(EventLogOptions, optionsPath);
-    expect(options.soqlQuery).to.equal('SELECT Id FROM EventLogFile');
-    expect(options.outputFolder).to.equal('out');
+    expect(options!.soqlQuery).to.equal('SELECT Id FROM EventLogFile');
+    expect(options!.outputFolder).to.equal('out');
   });
 
   it('serializes defaults for missing values', async () => {

@@ -34,23 +34,24 @@ export default class Unmask extends CommandBase {
     const { flags } = await this.parse(Unmask);
     this.UX.log('Unmasking users...');
 
-    let usernames: string[] = null;
+    let usernames: string[] | null = null;
     let options = new UnmaskOptions();
 
     if (flags.userList) {
       usernames = flags.userList
         .split(',')
-        .map((u) => u.trim())
-        .filter((u) => u.length > 0);
+        .map((u: string) => u.trim())
+        .filter((u: string) => u.length > 0);
     } else if (flags.userFile) {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      options = await OptionsFactory.get(UnmaskOptions, flags.userFile);
-      if (!options) {
+      const loadedOptions = await OptionsFactory.get(UnmaskOptions, flags.userFile);
+      if (!loadedOptions) {
         this.raiseError(`Unable to read user file: ${flags.userFile}.`);
       }
+      options = loadedOptions;
       for (const [org, orgUsers] of options.sandboxes) {
-        if (this.orgAlias.toUpperCase() === org.toUpperCase()) {
-          usernames = (orgUsers ?? []).map((u) => u.trim()).filter((u) => u.length > 0);
+        if (this.orgAlias?.toUpperCase() === org.toUpperCase()) {
+          usernames = (orgUsers ?? []).map((u: string) => u.trim()).filter((u: string) => u.length > 0);
           break;
         }
       }
@@ -73,7 +74,7 @@ export default class Unmask extends CommandBase {
     } else {
       options.userQuery += 'AND';
     }
-    const query = `${options.userQuery} Username ${SfQuery.getInClause(usernames)}`;
+    const query = `${options.userQuery} Username ${SfQuery.getInClause(usernames) as string}`;
 
     this.UX.log('');
     this.UX.log('User Query:');
@@ -83,9 +84,9 @@ export default class Unmask extends CommandBase {
     const foundMap = new Map<boolean, string[]>();
     foundMap.set(true, []);
     foundMap.set(false, []);
-    const unmaskUsers = [];
+    const unmaskUsers: any[] = [];
 
-    const users = await SfQuery.queryOrg(this.org, query);
+    const users = await SfQuery.queryOrg(this.requiredOrg, query);
 
     this.UX.log('User Query Results:');
     for (const username of usernames) {
@@ -99,7 +100,7 @@ export default class Unmask extends CommandBase {
           break;
         }
       }
-      foundMap.get(found).push(username);
+      foundMap.get(found)?.push(username);
     }
 
     for (const [found, names] of foundMap.entries()) {
@@ -108,7 +109,7 @@ export default class Unmask extends CommandBase {
         this.UX.log(`\t${name}`);
       }
     }
-    const notFound = foundMap.get(false);
+    const notFound = foundMap.get(false) ?? [];
     if (notFound.length > 0) {
       this.gotError = true;
       this.warn(`Users not found: ${notFound.join(', ')}`);
@@ -121,7 +122,7 @@ export default class Unmask extends CommandBase {
 
     const patchObj = {
       allOrNone: false,
-      records: [],
+      records: [] as any[],
     };
 
     for (const user of unmaskUsers) {
@@ -135,7 +136,7 @@ export default class Unmask extends CommandBase {
 
     if (patchObj.records.length !== 0) {
       this.UX.log('Unmasking Users...');
-      const sfClient = new SfClient(this.org);
+      const sfClient = new SfClient(this.requiredOrg);
       const results = await sfClient.doComposite(RestAction.PATCH, patchObj);
       for (const result of results.getContent()) {
         for (const user of unmaskUsers) {

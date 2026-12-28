@@ -6,55 +6,34 @@ export class EventLogOptions extends OptionsBase {
   private static DEFAULT_QUERY: string = "SELECT Id, EventType, LogFile, LogDate, LogFileLength FROM EventLogFile WHERE LogDate>Yesterday AND EventType='ContentTransfer'";
   private static DEFAULT_OUTPUT_DIR: string = './';
   
-  public soqlQuery: string = null;
-  public outputFolder: string = null;
+  public soqlQuery: string | null = null;
+  public outputFolder: string | null = null;
 
   protected get currentVersion(): number {
     return EventLogOptions.CURRENT_VERSION;
   }
 
   public async loadDefaults(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        this.soqlQuery = EventLogOptions.DEFAULT_QUERY
-        this.outputFolder = EventLogOptions.DEFAULT_OUTPUT_DIR;
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    });
+    this.soqlQuery = EventLogOptions.DEFAULT_QUERY
+    this.outputFolder = EventLogOptions.DEFAULT_OUTPUT_DIR;
+    return Promise.resolve();
   }
 
   protected async deserialize(serializedOptions: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        const options = JSON.parse(serializedOptions) as EventLogOptions;
-        this.soqlQuery = options.soqlQuery;
-        this.outputFolder = options.outputFolder;
-
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    });
+    const options = JSON.parse(serializedOptions) as EventLogOptions;
+    this.soqlQuery = options.soqlQuery;
+    this.outputFolder = options.outputFolder;
+    return Promise.resolve();
   }
 
   protected async serialize(): Promise<string> {
-    return new Promise((resolve, reject) => {
-      try {
-        resolve(
-          JSON.stringify(
-            {
-              soqlQuery: this.soqlQuery ? this.soqlQuery : EventLogOptions.DEFAULT_QUERY,
-              outputFolder: this.outputFolder ? this.outputFolder : EventLogOptions.DEFAULT_OUTPUT_DIR,
-            },
-            null,
-            SfCore.jsonSpaces
-          )
-        );
-      } catch (err) {
-        reject(err);
-      }
-    });
+    return Promise.resolve(JSON.stringify(
+      {
+        soqlQuery: this.soqlQuery ? this.soqlQuery : EventLogOptions.DEFAULT_QUERY,
+        outputFolder: this.outputFolder ? this.outputFolder : EventLogOptions.DEFAULT_OUTPUT_DIR,
+      },
+      null,
+      SfCore.jsonSpaces
+    ));
   }
 }

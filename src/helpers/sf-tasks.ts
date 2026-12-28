@@ -17,20 +17,20 @@ import { ApiKind, SfClient } from './sf-client.js';
 import { SfUI } from './sf-ui.js';
 
 export class SfJobInfo {
-  public id: string;
-  public batchId: string;
-  public state: string;
-  public createdDate: string;
+  public id!: string;
+  public batchId!: string;
+  public state!: string;
+  public createdDate!: string;
   public statusCount: number;
   public maxStatusCount: number;
-  public jobKind: ApiKind;
+  public jobKind!: ApiKind;
 
   public constructor() {
     this.statusCount = 0;
     this.maxStatusCount = 0;
   }
 
-  public static fromRestResult(result: RestResult): SfJobInfo {
+  public static fromRestResult(result: RestResult): SfJobInfo | null {
     if (!result) {
       return null;
     }
@@ -45,8 +45,7 @@ export class SfJobInfo {
     return jobInfo;
   }
 
-  // eslint-disable-next-line @typescript-eslint/member-ordering
-  public static fromResults(results: any): SfJobInfo {
+  public static fromResults(results: any): SfJobInfo | null {
     if (!results) {
       return null;
     }
@@ -85,9 +84,9 @@ export class SfTasks {
     'Profile',
   ];
 
-  protected static proFolderPaths: Map<string, string> = null;
+  protected static proFolderPaths: Map<string, string> | null = null;
 
-  public static async describeMetadata(org: Org): Promise<DescribeMetadataObject[]> {
+  public static async describeMetadata(org: Org): Promise<DescribeMetadataObject[] | null> {
     if (!org) {
       return null;
     }
@@ -103,12 +102,12 @@ export class SfTasks {
   public static async *getTypesForPackage(
     org: Org,
     describeMetadatas: Set<any>,
-    namespaces: Set<string> = null
+    namespaces: Set<string> | null = null
   ): AsyncGenerator<any, void, void> {
     if (!org || !describeMetadatas) {
-      return null;
+      return;
     }
-    let folderPathMap: Map<string, string>;
+    let folderPathMap: Map<string, string> | undefined;
     for (const describeMetadata of describeMetadatas) {
       const members = [];
       try {
@@ -161,8 +160,8 @@ export class SfTasks {
   public static async *listMetadata(
     org: Org,
     metadataType: string,
-    folder: string = null,
-    namespaces: Set<string> = null
+    folder: string | null = null,
+    namespaces: Set<string> | null = null
   ): AsyncGenerator<FileProperties, void, void> {
     if (!org || !metadataType) {
       return;
@@ -189,9 +188,9 @@ export class SfTasks {
   public static async listMetadatas(
     org: Org,
     metadataTypes: Iterable<string>,
-    folder: string = null,
-    namespaces: Set<string> = null
-  ): Promise<Map<string, FileProperties[]>> {
+    folder: string | null = null,
+    namespaces: Set<string> | null = null
+  ): Promise<Map<string, FileProperties[]> | null> {
     if (!org || !metadataTypes) {
       return null;
     }
@@ -206,7 +205,7 @@ export class SfTasks {
     return response;
   }
 
-  public static async describeObject(org: Org, objectName: string): Promise<DescribeSObjectResult> {
+  public static async describeObject(org: Org, objectName: string): Promise<DescribeSObjectResult | null> {
     if (!org || !objectName) {
       return null;
     }
@@ -218,13 +217,13 @@ export class SfTasks {
     org: Org,
     sfEntities?: SfEntity[],
     shouldSkipCodeCoverage = false
-  ): Promise<RestResult> {
+  ): Promise<RestResult | null> {
     if (!org) {
       return null;
     }
 
     // Create request body: https://developer.salesforce.com/docs/atlas.en-us.api_tooling.meta/api_tooling/intro_rest_resources.htm
-    const classIds = [];
+    const classIds: string[] = [];
     for (const record of sfEntities ?? []) {
       classIds.push(record.id);
     }
@@ -245,7 +244,7 @@ export class SfTasks {
     return result;
   }
 
-  public static async getBulkJobStatus(org: Org, jobInfo: SfJobInfo): Promise<SfJobInfo> {
+  public static async getBulkJobStatus(org: Org, jobInfo: SfJobInfo): Promise<SfJobInfo | null> {
     if (!org || !jobInfo) {
       return null;
     }
@@ -284,7 +283,7 @@ export class SfTasks {
     jobInfo: SfJobInfo,
     maxWaitSeconds = -1,
     sleepMilliseconds = 5000
-  ): AsyncGenerator<SfJobInfo, SfJobInfo, void> {
+  ): AsyncGenerator<SfJobInfo, SfJobInfo | null, void> {
     if (!org || !jobInfo) {
       return null;
     }
@@ -297,7 +296,8 @@ export class SfTasks {
       await Utils.sleep(sleepMilliseconds);
 
       // getBulkJobStatus increments statusCount (accumulates across polls)
-      jobInfo = await SfTasks.getBulkJobStatus(org, jobInfo);
+      // org and jobInfo were validated above, so a status is always returned
+      jobInfo = (await SfTasks.getBulkJobStatus(org, jobInfo)) as SfJobInfo;
 
       yield jobInfo;
     }
@@ -305,7 +305,7 @@ export class SfTasks {
     return jobInfo;
   }
 
-  public static async getOrgInfo(org: Org): Promise<AuthFields> {
+  public static async getOrgInfo(org: Org): Promise<AuthFields | null> {
     if (!org) {
       return null;
     }
@@ -344,12 +344,12 @@ export class SfTasks {
               },
             */
       const actionParts = status.state.split(' ');
-      const typeName = status.type.trim().endsWith('Folder')
+      const typeName: string = status.type.trim().endsWith('Folder')
         ? status.type.replace(/Folder/, '').trim()
         : status.type.trim();
-      const fullName = status.fullName.trim();
+      const fullName: string = status.fullName.trim();
 
-      let collection = null;
+      let collection: Map<string, string[]> | null = null;
       if (status.state.includes('(Conflict)')) {
         collection = conflictTypes;
       } else if (actionParts[0] === 'Remote') {
@@ -369,7 +369,7 @@ export class SfTasks {
         if (!collection.has(typeName)) {
           collection.set(typeName, [fullName]);
         } else {
-          collection.get(typeName).push(fullName);
+          collection.get(typeName)!.push(fullName);
         }
       }
     }
@@ -416,7 +416,7 @@ export class SfTasks {
     return SfTasks.getUnsupportedMetadataTypesFromReport(reportTypes);
   }
 
-  public static async getConnection(username: string): Promise<Connection> {
+  public static async getConnection(username: string): Promise<Connection | null> {
     if (!username) {
       return null;
     }
@@ -425,7 +425,7 @@ export class SfTasks {
     return connection;
   }
 
-  public static async executeAnonymousBlock(org: Org, apex: string): Promise<RestResult> {
+  public static async executeAnonymousBlock(org: Org, apex: string): Promise<RestResult | null> {
     if (!org || !apex) {
       return null;
     }
@@ -447,7 +447,7 @@ export class SfTasks {
     return result;
   }
 
-  public static async getOrgLimits(org: Org): Promise<RestResult> {
+  public static async getOrgLimits(org: Org): Promise<RestResult | null> {
     if (!org) {
       return null;
     }
@@ -463,6 +463,9 @@ export class SfTasks {
   private static async getFolderSOQLData(org: Org): Promise<Map<string, string>> {
     if (!this.proFolderPaths) {
       const allFolders = await SfQuery.getFolders(org);
+      if (!allFolders) {
+        throw new Error('unable to query folders: org is required');
+      }
 
       this.proFolderPaths = new Map<string, string>();
       for (const folder of allFolders) {

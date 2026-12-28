@@ -12,14 +12,14 @@ export declare class ObjectDetail extends MetadataDetail {
     visibility: string;
     intSharingModel: string;
     extSharingModel: string;
-    static fromJson(filePath: string, json: any): ObjectDetail;
+    static fromJson(filePath: string, json: any): ObjectDetail | null;
     toObj(): any;
 }
 export declare class FieldDetail extends MetadataDetail {
     type: string;
     description: string;
     encryptionScheme: string;
-    static fromJson(filePath: string, json: any): FieldDetail;
+    static fromJson(filePath: string, json: any): FieldDetail | null;
     toObj(): any;
 }
 export declare abstract class MetaDataPermission extends Named {
@@ -29,25 +29,25 @@ export declare abstract class MetaDataPermission extends Named {
 }
 export declare class FieldPermission extends MetaDataPermission {
     u: boolean;
-    static fromJson(json: any): FieldPermission;
+    static fromJson(json: any): FieldPermission | null;
     toObj(): any;
     toString(): string;
 }
 export declare class ClassPermission extends MetaDataPermission {
-    static fromJson(json: any): ClassPermission;
+    static fromJson(json: any): ClassPermission | null;
     toObj(): any;
 }
 export declare class UserPermission extends MetaDataPermission {
-    static fromJson(json: any): UserPermission;
+    static fromJson(json: any): UserPermission | null;
     toObj(): any;
 }
 export declare class PagePermission extends MetaDataPermission {
-    static fromJson(json: any): PagePermission;
+    static fromJson(json: any): PagePermission | null;
     toObj(): any;
 }
 export declare class LayoutAssignment extends MetaDataPermission {
     recordType: string;
-    static fromJson(json: any): LayoutAssignment;
+    static fromJson(json: any): LayoutAssignment | null;
     toObj(): any;
 }
 export declare abstract class DefaultablePermission extends MetaDataPermission {
@@ -55,11 +55,11 @@ export declare abstract class DefaultablePermission extends MetaDataPermission {
     toString(): string;
 }
 export declare class RecordTypePermission extends DefaultablePermission {
-    static fromJson(json: any): RecordTypePermission;
+    static fromJson(json: any): RecordTypePermission | null;
     toObj(): any;
 }
 export declare class ApplicationPermission extends DefaultablePermission {
-    static fromJson(json: any): ApplicationPermission;
+    static fromJson(json: any): ApplicationPermission | null;
     toObj(): any;
 }
 export declare class TabPermission extends MetaDataPermission {
@@ -67,7 +67,7 @@ export declare class TabPermission extends MetaDataPermission {
     visibility: string;
     isStandard: boolean;
     private tabVisibilityKind;
-    static fromJson(json: any): TabPermission;
+    static fromJson(json: any): TabPermission | null;
     setName(name: string): void;
     toString(): string;
     toObj(): any;
@@ -77,7 +77,7 @@ export declare class ObjectPermission extends FieldPermission {
     d: boolean;
     viewAll: boolean;
     modAll: boolean;
-    static fromJson(json: any): ObjectPermission;
+    static fromJson(json: any): ObjectPermission | null;
     toObj(): any;
     toString(): string;
 }
@@ -93,9 +93,9 @@ export declare class PermissionSet extends Named {
     objectPermissions: Map<string, ObjectPermission>;
     layoutAssignments: Map<string, LayoutAssignment>;
     constructor();
-    static fromJson(filePath: string, json: any): PermissionSet;
+    static fromJson(filePath: string, json: any): PermissionSet | null;
     toObj(): any;
-    getPermissionCollection(metadataName: string): Map<string, MetaDataPermission>;
+    getPermissionCollection(metadataName: string): Map<string, MetaDataPermission> | null;
 }
 export declare class SfPermission {
     static readonly apexClass = "ApexClass";

@@ -3,7 +3,15 @@
   "compilerOptions": {
     "outDir": "lib",
     "rootDir": "src",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // TypeScript 6 no longer auto-includes every @types package
+    "types": ["node"]
+  },
+  // mocha loads tests through ts-node with this config, so it needs the mocha globals too
+  "ts-node": {
+    "compilerOptions": {
+      "types": ["node", "mocha"]
+    }
   },
   "include": ["./src/**/*.ts"]
 }

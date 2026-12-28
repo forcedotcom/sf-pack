@@ -13,7 +13,7 @@ export declare abstract class DeltaProvider {
     };
     static readonly PAIRED_METADATA_SUFFIXES: string[];
     deltaOptions: DeltaOptions;
-    logFilePath: string;
+    logFilePath: string | undefined;
     abstract name: string;
     abstract deltaLineToken: string;
     abstract deltas: Map<string, any>;

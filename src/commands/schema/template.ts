@@ -39,14 +39,18 @@ export default class Template extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected options: TemplateOptions;
+  protected options!: TemplateOptions;
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Template);
     // Read/Write the options file if it does not exist already
-    this.options = await OptionsFactory.get(TemplateOptions, flags.options as string);
+    const options = await OptionsFactory.get(TemplateOptions, flags.options as string);
+    if (!options) {
+      this.raiseError('Unable to read options file.');
+    }
+    this.options = options;
 
-    let sortedTypeNames: Set<string> = null;
+    let sortedTypeNames: Set<string> | null = null;
     if (flags.metadata) {
       sortedTypeNames = new Set<string>((flags.metadata as string).split(','));
     }
@@ -64,7 +68,10 @@ export default class Template extends CommandBase {
     for (const metaDataType of sortedTypeNames) {
       this.UX.log(`Gathering (${++counter}/${sortedTypeNames.size}) ${metaDataType} schema...`);
       try {
-        const schema: DescribeSObjectResult = await SfTasks.describeObject(this.org, metaDataType);
+        const schema: DescribeSObjectResult | null = await SfTasks.describeObject(this.requiredOrg, metaDataType);
+        if (!schema) {
+          throw new Error(`Unable to describe ${metaDataType}`);
+        }
         // Avoid duplicates (Account)
         if (schemas.has(schema.name)) {
           continue;
@@ -80,17 +87,20 @@ export default class Template extends CommandBase {
         const valueRow: string[] = [];
         for(const fieldName of fieldNames) {
           const field = fieldMap.get(fieldName);
+          if (!field) {
+            continue;
+          }
           if(this.options.isExcluded(field)) {
             this.UX.log(`Skipping field '${fieldName}' due to exclude rule (options)`);
             continue;
           }
           headerRow.push(field.label);
 
-          let value: string = null;
+          let value: string;
             try{
               value = SfCore.generateValue(field) as string;
             } catch (err) {
-              value = err.message;
+              value = err instanceof Error ? err.message : String(err);
             }
             valueRow.push(value);
         }
@@ -102,19 +112,19 @@ export default class Template extends CommandBase {
         schemas.add(schema.name);
 
       } catch (err) {
-        this.UX.log(`FAILED: ${err.message as string}.`);
+        this.UX.log(`FAILED: ${err instanceof Error ? err.message : String(err)}.`);
       }
     }
 
     const reportPathFlag = flags.report as string;
-    const reportFilePath = path.resolve(reportPathFlag || Template.defaultReportPath).replace(/\{ORG\}/, this.orgAlias);
+    const reportFilePath = path.resolve(reportPathFlag || Template.defaultReportPath).replace(/\{ORG\}/, this.orgAlias ?? '');
     const ext = path.extname(reportFilePath);
     const fileName = reportFilePath.replace(ext,'');
 
     for( const metadataName of workbook.keys()) {
       const filePath = `${fileName}.${metadataName}${ext}`;
       this.UX.log(`Writing ${filePath}`);
-      await Utils.writeCSVFile(filePath, workbook.get(metadataName));
+      await Utils.writeCSVFile(filePath, workbook.get(metadataName) ?? []);
     }
 
     // Write options JSON incase there have been structure changes since it was last saved.

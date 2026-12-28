@@ -12,9 +12,9 @@ export default class Git extends CommandBase {
             processDeltaLine(deltaLine: string): void;
             getMessage(name: string): string;
             diff(source?: string): AsyncGenerator<Delta, any, any>;
-            validateDeltaOptions(deltaOptions: DeltaOptions): Promise<string>;
+            validateDeltaOptions(deltaOptions: DeltaOptions): Promise<string | null>;
             deltaOptions: DeltaOptions;
-            logFilePath: string;
+            logFilePath: string | undefined;
             run(deltaOptions: DeltaOptions): Promise<any>;
             loadDeltaFile(deltaFilePath?: string): Promise<void>;
             logMessage(message: string, includeConsole?: boolean): Promise<void>;

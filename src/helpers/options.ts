@@ -37,7 +37,7 @@ export abstract class OptionsBase {
     return this.version;
   }
 
-  public async load(optionsPath: string): Promise<void> {
+  public async load(optionsPath?: string): Promise<void> {
     const json = await this.readFile(optionsPath);
     if (!json) {
       await this.loadDefaults();
@@ -69,40 +69,29 @@ export abstract class OptionsBase {
     return fieldName === 'prvSettings';
   }
 
-  protected deserialize(serializedOptionBase: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        const options = JSON.parse(serializedOptionBase);
-        for (const field of Object.keys(options as object)) {
-          if (Object.prototype.hasOwnProperty.call(this, field) && !this.ignoreField(field)) {
-            this[field] = options[field];
-          }
-        }
-        resolve();
-      } catch (err) {
-        reject(err);
+  protected async deserialize(serializedOptionBase: string): Promise<void> {
+    const options = JSON.parse(serializedOptionBase) as Record<string, unknown>;
+    const self = this as unknown as Record<string, unknown>;
+    for (const field of Object.keys(options)) {
+      if (Object.prototype.hasOwnProperty.call(this, field) && !this.ignoreField(field)) {
+        self[field] = options[field];
       }
-    });
+    }
+    return Promise.resolve();
   }
 
-  protected serialize(): Promise<string> {
+  protected async serialize(): Promise<string> {
     // Always check & set the current version before serializing
     if (!this.isCurrentVersion) {
       this.setCurrentVersion();
     }
-    const stringify = (key: string, value): boolean => {
+    const stringify = (key: string, value: unknown): boolean => {
       return (this.ignoreField(key) ? undefined : value) as boolean;
     };
-    return new Promise((resolve, reject) => {
-      try {
-        resolve(JSON.stringify(this, stringify, SfCore.jsonSpaces));
-      } catch (err) {
-        reject(err);
-      }
-    });
+    return Promise.resolve(JSON.stringify(this, stringify, SfCore.jsonSpaces));
   }
 
-  protected async readFile(optionsPath: string): Promise<string> {
+  protected async readFile(optionsPath?: string): Promise<string | null> {
     if (!optionsPath) {
       return null;
     }

@@ -68,6 +68,18 @@ describe('api file post Tests', () => {
     ]);
   });
 
+  it('removes the Id and FileType columns when no -c is given', async () => {
+    await fs.writeFile(csvPath, `Id,FileType,PathOnClient,VersionData\n068000000000001AAA,TEXT,one.txt,${file1}\n`);
+    insertOk();
+
+    const { exitCode } = await runCommand(FilePost, ['-r', csvPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(bodies()).to.deep.equal([
+      { PathOnClient: 'one.txt', VersionData: Buffer.from('hello one').toString('base64') },
+    ]);
+  });
+
   it('errors when a requested column is not in the CSV', async () => {
     await fs.writeFile(csvPath, `PathOnClient,VersionData\none.txt,${file1}\n`);
     insertOk();
@@ -142,8 +154,8 @@ describe('api file post Tests', () => {
     expect(logs).to.include('(1) wrote: 068000000000099AAA');
     expect(mockOrg.connectionRequests).to.have.length(0);
     const post = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
-    expect(post.url).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/`);
-    expect(JSON.stringify(post.headers)).to.include('multipart/form-data');
+    expect(post!.url).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/`);
+    expect(JSON.stringify(post!.headers)).to.include('multipart/form-data');
   });
 
   it('reports a failed multipart POST', async () => {
