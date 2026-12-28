@@ -3,7 +3,7 @@ import { expect } from 'chai';
 import { Org } from '@salesforce/core';
 import FormData from 'form-data';
 import { SfClient, ApiKind } from '../../src/helpers/sf-client.js';
-import { RestAction } from '../../src/helpers/utils.js';
+import Utils, { RestAction } from '../../src/helpers/utils.js';
 import Setup from '../helpers/setup.js';
 import { MockOrg, MockTestContext, API_VERSION } from './mock-org.js';
 
@@ -169,6 +169,14 @@ describe('Sf Client Tests', () => {
         expect(calls[0].action).to.equal(RestAction.GET);
         expect(calls[0].url).to.equal(`${mockOrg.baseUrl}/sobjects/Account/`);
         expectAuth(calls[0].headers);
+      });
+      it('Can GET Schemas honor the apiKind', async () => {
+        const sobjects = [{ name: 'ApexClass' }, { name: 'ApexTrigger' }];
+        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/$/, { sobjects });
+        const results = await drain(sfClient.getMetadataSchemas(ApiKind.TOOLING));
+        expect(results.map((r) => r.name)).to.deep.equal(['ApexClass', 'ApexTrigger']);
+        expect(apiCalls()).to.have.length(1);
+        expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/tooling/sobjects/`);
       });
       it('Can GET Tooling Scehma', async () => {
         const metaDataType = ApiTestKind.TOOLING.toString();
@@ -504,6 +512,31 @@ describe('Sf Client Tests', () => {
         expect(results[0].getContent().Id).to.equal(accountIds[0]);
         expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/sobjects/Account/${accountIds[0]}/`);
       });
+      it('Can do without records', async () => {
+        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexClass\/$/, 'ok', { code: 202 });
+        // The apiKind and valid status codes must reach the request (202 is only valid when passed through)
+        const results = await drain(sfClient.do(RestAction.GET, 'ApexClass', null, 'id', ApiKind.TOOLING, [202]));
+        expect(results).to.have.length(1);
+        expect(results[0].isError).to.be.false;
+        expect(apiCalls()).to.have.length(1);
+        expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/tooling/sobjects/ApexClass/`);
+        expect(apiCalls()[0].url).to.not.contain('null');
+      });
+      it('Has the Bulk 2.0 ingest path', () => {
+        expect(ApiKind.BULK_INGEST).to.equal('jobs/ingest/');
+      });
+      it('Can postObjectMultipart handle an undefined result', async () => {
+        sfClient.setApiVersion(60);
+        await sfClient.initialize();
+        $$.SANDBOX.stub(Utils, 'getRestResult').resolves(undefined);
+        const result = await sfClient.postObjectMultipart(
+          'ContentVersion',
+          { PathOnClient: 'records.csv' },
+          'records.csv',
+          Setup.csvTestFilePath
+        );
+        expect(result).to.be.undefined;
+      });
       it('Can doAction', async () => {
         mockOrg.onRest(RestAction.GET, /\/limits\/$/, { DailyApiRequests: { Max: 15_000, Remaining: 14_000 } });
         const err = await getError(() => sfClient.doAction(RestAction.GET, null));
@@ -560,8 +593,9 @@ describe('Sf Client Tests', () => {
         const calls = apiCalls();
         expect(calls).to.have.length(1);
         expect(calls[0].action).to.equal(RestAction.GET);
-        // Only spaces are replaced - commas are left alone
-        expect(calls[0].url).to.equal(`${mockOrg.baseUrl}/query?q=SELECT+Id,+Name+FROM+Account+LIMIT+1`);
+        // The SOQL is URL encoded
+        expect(calls[0].url).to.equal(`${mockOrg.baseUrl}/query?q=${encodeURIComponent(soql)}`);
+        expect(calls[0].url).to.equal(`${mockOrg.baseUrl}/query?q=SELECT%20Id%2C%20Name%20FROM%20Account%20LIMIT%201`);
         expectAuth(calls[0].headers);
       });
       it('Can query Event Management', async () => {
@@ -579,8 +613,20 @@ describe('Sf Client Tests', () => {
         const records = await sfClient.query(soql);
         expect(records.body.records).to.deep.equal(logs);
         expect(apiCalls()[0].url).to.equal(
-          `${mockOrg.baseUrl}/query?q=SELECT+Id,+EventType,+LogFile,+LogDate,+LogFileLength+FROM+EventLogFile+WHERE+EventType='API'`
+          `${mockOrg.baseUrl}/query?q=${encodeURIComponent(soql)}`
         );
+      });
+      it('Can query encode special characters (+ % & #)', async () => {
+        const soql = "SELECT Id FROM Account WHERE Name = 'A+B 50% & C#1'";
+        mockOrg.onRest(RestAction.GET, /\/query\?q=/, { totalSize: 0, done: true, records: [] });
+        await sfClient.query(soql);
+        const url = apiCalls()[0].url;
+        expect(url).to.contain('A%2BB%2050%25%20%26%20C%231');
+        // Nothing after the q= value can be mistaken for another parameter or fragment
+        const parsed = new URL(url);
+        expect(parsed.hash).to.equal('');
+        expect([...parsed.searchParams.keys()]).to.deep.equal(['q']);
+        expect(parsed.searchParams.get('q')).to.equal(soql);
       });
       it('Can query pages via nextRecordsUrl (caller follows)', async () => {
         // SfClient.query does not follow nextRecordsUrl itself, so the caller pages with doAction.

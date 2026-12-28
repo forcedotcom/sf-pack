@@ -1,5 +1,6 @@
 import { createWriteStream } from 'node:fs';
 import path from 'node:path';
+import { finished } from 'node:stream/promises';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
@@ -37,7 +38,6 @@ export default class Dictionary extends CommandBase {
       description: CommandBase.messages.getMessage('namespacesFlagDescription'),
     }),
     options: Flags.file({
-      char: 'o',
       description: CommandBase.messages.getMessage('schema.dictionary.optionsFlagDescription'),
     }),
     tmpFile: Flags.file({
@@ -68,6 +68,11 @@ export default class Dictionary extends CommandBase {
 
     // Create for writing - truncates if exists
     const fileStream = createWriteStream(schemaTmpFile, { flags: 'w' });
+    // Capture stream errors (open/write failures) so they fail the command instead of crashing the process.
+    let streamError: Error | undefined;
+    fileStream.on('error', (err) => {
+      streamError = err;
+    });
 
     let counter = 0;
     const schemas = new Set<string>();
@@ -168,6 +173,10 @@ export default class Dictionary extends CommandBase {
     }
 
     fileStream.end();
+    await finished(fileStream);
+    if (streamError) {
+      throw streamError;
+    }
 
     await this.writeDictionary(schemaTmpFile, flags.report as string);
 

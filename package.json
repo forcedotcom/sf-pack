@@ -163,7 +163,7 @@
       "output": []
     },
     "test:cover": {
-      "command": "c8 --reporter=html --reporter=text mocha --exit --timeout 7000 \"test/**/*.test.ts\"",
+      "command": "c8 --all --src src --include \"src/**\" --exclude src/index.ts --reporter=html --reporter=text mocha --exit --timeout 7000 \"test/**/*.test.ts\"",
       "env": {
         "FORCE_COLOR": "2"
       },

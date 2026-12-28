@@ -201,7 +201,8 @@ export default class Utils {
     if (isGlob) {
       // Globs should be specific so just return
       // glob ONLY works with forward slashes...sigh
-      fileItems = await glob(Utils.replaceBackslashes(rootPath));
+      // glob does not guarantee result order (it varies by platform/filesystem) - sort for deterministic output
+      fileItems = (await glob(Utils.replaceBackslashes(rootPath))).sort();
       for (const filePath of fileItems) {
         yield Utils.normalizePath(filePath as string);
       }
@@ -695,14 +696,16 @@ export default class Utils {
   public static async writeCSVFile(csvFilePath: string, data: any[][], csvOptions: CsvOptions = new DefaultOptions()): Promise<void> {
     if(csvFilePath && data && data.length !== 0) {
       return new Promise((resolve, reject) => {
-        const writeStream = createWriteStream(csvFilePath);
         stringify(data, csvOptions, (err, output) => {
           if (err) {
-            reject();
+            reject(err);
+            return;
           }
-          writeStream.write(output);
-          writeStream.end();
-          resolve();
+          const writeStream = createWriteStream(csvFilePath);
+          writeStream.on('error', reject);
+          // Resolve only once all data has been flushed to the file
+          writeStream.on('finish', () => resolve());
+          writeStream.end(output);
         });
       });
     }

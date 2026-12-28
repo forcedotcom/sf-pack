@@ -8,13 +8,12 @@ export default class XPath extends CommandBase {
   public static description = CommandBase.messages.getMessage('source.xpath.commandDescription');
   public static defaultOptionsFileName = 'xpath-options.json';
   public static examples = [
-    `$ sf source xpath -o ./xpathOptions.json"
+    `$ sf source xpath --options ./xpathOptions.json"
     Validates the project source from the x-path rules specified in '${XPath.defaultOptionsFileName}'`,
   ];
 
   public static readonly flags = {
     options: Flags.file({
-      char: 'o',
       description: CommandBase.messages.getMessage('source.xpath.optionsFlagDescription'),
     }),
     ...CommandBase.commonFlags,
@@ -32,7 +31,7 @@ export default class XPath extends CommandBase {
       }
       for await (const filePath of Utils.getFiles(sourceFolder)) {
         this.UX.log(`Processing file: '${filePath}`);
-        let xml: string = null;
+        let xml = '';
         for await (const line of Utils.readFileLines(filePath)) {
           xml += line;
         }

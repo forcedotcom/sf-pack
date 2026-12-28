@@ -6,7 +6,6 @@ import {
   FileProperties,
 } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
-import { ensureArray } from '@salesforce/ts-types';
 import { AuthInfo, Connection, Org, AuthFields } from '@salesforce/core';
 import { ConfigAggregator, ConfigInfo } from '@salesforce/core';
 import Utils, { RestResult } from './utils.js';
@@ -36,7 +35,7 @@ export class SfJobInfo {
       return null;
     }
     const jobInfo = new SfJobInfo();
-    jobInfo.createdDate = Date.now.toString();
+    jobInfo.createdDate = new Date().toISOString();
     if (result.isError) {
       jobInfo.state = 'Failed';
     } else {
@@ -93,7 +92,12 @@ export class SfTasks {
       return null;
     }
     const response: DescribeMetadataResult = await org.getConnection().metadata.describe();
-    return !response?.metadataObjects ? [] : ensureArray(response.metadataObjects);
+    const objects = response?.metadataObjects;
+    if (!objects) {
+      return [];
+    }
+    // The Metadata API returns a single object (not an array) when there is only one result
+    return Array.isArray(objects) ? objects : [objects];
   }
 
   public static async *getTypesForPackage(
@@ -285,6 +289,8 @@ export class SfTasks {
       return null;
     }
     const maxCounter = (maxWaitSeconds * 1000) / sleepMilliseconds;
+    // Work on a copy so the caller's jobInfo is not mutated
+    jobInfo = Object.assign(new SfJobInfo(), jobInfo);
     jobInfo.statusCount = 0;
     jobInfo.maxStatusCount = maxCounter;
     while ((maxCounter <= 0 || jobInfo.statusCount < maxCounter) && !jobInfo.isDone()) {

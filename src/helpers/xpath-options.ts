@@ -52,7 +52,8 @@ export class XPathOptions extends OptionsBase {
     return new Promise((resolve, reject) => {
       try {
         if (!serializedOptions) {
-          return null;
+          resolve();
+          return;
         }
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         const rules = new Map<string, XPathRule[]>(JSON.parse(serializedOptions));

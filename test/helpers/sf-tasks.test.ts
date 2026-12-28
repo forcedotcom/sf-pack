@@ -7,7 +7,7 @@ import { SfEntity, SfQuery } from '../../src/helpers/sf-query.js';
 import { SfUI } from '../../src/helpers/sf-ui.js';
 import { ApiKind } from '../../src/helpers/sf-client.js';
 import Constants from '../../src/helpers/constants.js';
-import { RestAction } from '../../src/helpers/utils.js';
+import { RestAction, RestResult } from '../../src/helpers/utils.js';
 import { MockOrg, MockTestContext } from './mock-org.js';
 
 const JSON_TYPE = { contentType: 'application/json' };
@@ -118,6 +118,12 @@ describe('Sf Tasks Tests', () => {
       mockOrg.stubMetadata('describe', { metadataObjects: [{ xmlName: 'ApexClass' }, { xmlName: 'Profile' }] });
       const results = await SfTasks.describeMetadata(org);
       expect(results.map((r) => r.xmlName)).to.deep.equal(['ApexClass', 'Profile']);
+    });
+
+    it('Can describeMetadata with a single metadata object (not an array)', async () => {
+      mockOrg.stubMetadata('describe', { metadataObjects: { xmlName: 'ApexClass' } });
+      const results = await SfTasks.describeMetadata(org);
+      expect(results.map((r) => r.xmlName)).to.deep.equal(['ApexClass']);
     });
 
     it('Returns empty array when there are no metadata objects', async () => {
@@ -269,7 +275,7 @@ describe('Sf Tasks Tests', () => {
       expect(results.id).to.equal('707000000000003');
 
       const counts: number[] = [];
-      for await (const recordCount of SfQuery.waitForApexTests(org, results.id, 5)) {
+      for await (const recordCount of SfQuery.waitForApexTests(org, results.id, 600)) {
         counts.push(recordCount);
         if (recordCount === 0) {
           break;
@@ -583,12 +589,41 @@ describe('Sf Tasks Tests', () => {
     it('waitForJob polls the URL for the job kind on every poll', async () => {
       let poll = 0;
       mockOrg.onRest(RestAction.GET, /jobs\//, () => ({ id: jobId, state: ++poll < 3 ? 'InProgress' : 'JobComplete' }));
-      for await (const status of SfTasks.waitForJob(org, newJob(ApiKind.BULK_INJECT), 60, 500)) {
-        expect(status.jobKind).to.equal(ApiKind.BULK_INJECT);
+      for await (const status of SfTasks.waitForJob(org, newJob(ApiKind.BULK_INGEST), 60, 500)) {
+        expect(status.jobKind).to.equal(ApiKind.BULK_INGEST);
       }
       expect(apiCalls()).to.have.length(3);
       for (const call of apiCalls()) {
-        expect(call.url).to.equal(`${mockOrg.baseUrl}/${ApiKind.BULK_INJECT}${jobId}`);
+        expect(call.url).to.equal(`${mockOrg.baseUrl}/${ApiKind.BULK_INGEST}${jobId}`);
+      }
+    });
+
+    it('waitForJob does not mutate the caller jobInfo', async () => {
+      mockOrg.onRest(RestAction.GET, /jobs\/query\//, { id: jobId, state: 'JobComplete' });
+      const jobInfo = newJob();
+      jobInfo.statusCount = 7;
+      jobInfo.maxStatusCount = 9;
+      const seen: SfJobInfo[] = [];
+      for await (const status of SfTasks.waitForJob(org, jobInfo, 60, 500)) {
+        seen.push(status);
+      }
+      expect(seen).to.have.length(1);
+      expect(seen[0]).to.not.equal(jobInfo);
+      expect(jobInfo.statusCount).to.equal(7);
+      expect(jobInfo.maxStatusCount).to.equal(9);
+      expect(jobInfo.state).to.not.equal('Completed');
+    });
+
+    it('fromRestResult sets an ISO createdDate', () => {
+      const before = Date.now();
+      const failed = SfJobInfo.fromRestResult(Object.assign(new RestResult(), { isError: true }));
+      const queued = SfJobInfo.fromRestResult(Object.assign(new RestResult(), { isError: false, body: '707000000000001' }));
+      expect(failed.state).to.equal('Failed');
+      expect(queued.state).to.equal('Queued');
+      expect(queued.id).to.equal('707000000000001');
+      for (const info of [failed, queued]) {
+        expect(info.createdDate).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+        expect(Date.parse(info.createdDate)).to.be.within(before, Date.now());
       }
     });
 

@@ -15,6 +15,7 @@ export default class Permissions extends CommandBase {
     protected fieldMetadata: Map<string, FieldDetail>;
     protected permissions: Map<string, PermissionSet>;
     protected reportHeaders: string[];
+    protected static getPermissionKey(permSet: PermissionSet): string;
     protected runInternal(): Promise<void>;
     protected buildSheet(permCollectionPropertyName: string, metadataDetails?: Map<string, MetadataDetail>): string[][];
     protected getObjectDetails(name: string): ObjectDetail;

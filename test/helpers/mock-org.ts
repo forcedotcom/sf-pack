@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { MetadataApi } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
 import { Org } from '@salesforce/core';
+import SfProject from '../../src/helpers/sf-project.js';
 import Utils, { HttpResponse, RestAction } from '../../src/helpers/utils.js';
 
 /**
@@ -15,13 +16,24 @@ import Utils, { HttpResponse, RestAction } from '../../src/helpers/utils.js';
 export class MockTestContext extends TestContext {
   public restore(): void {
     super.restore();
-    // These are not exported by @salesforce/core, so load them by absolute path (this bypasses the exports map)
+    // These are not exported by @salesforce/core, so load them by absolute path (this bypasses the exports map).
+    // Verified against @salesforce/core 8.24.0 (lib/util/cache.js exports Cache; lib/crypto/crypto.js exports Crypto).
+    // If a core upgrade moves them this throws a clear error instead of an obscure TypeError.
     const require = createRequire(import.meta.url);
     const coreLib = path.dirname(require.resolve('@salesforce/core'));
     /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
-    (require(path.join(coreLib, 'util', 'cache.js'))).Cache.instance().clear();
-    (require(path.join(coreLib, 'crypto', 'crypto.js'))).Crypto.unsetCryptoVersion();
+    try {
+      require(path.join(coreLib, 'util', 'cache.js')).Cache.instance().clear();
+      require(path.join(coreLib, 'crypto', 'crypto.js')).Crypto.unsetCryptoVersion();
+    } catch (err) {
+      throw new Error(
+        `MockTestContext.restore: @salesforce/core internals (util/cache.js, crypto/crypto.js) moved or changed ` +
+          `(verified with 8.24.0): ${(err as Error).message}`
+      );
+    }
     /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+    // A test that forgot to stub SfProject.default() must not poison later tests with a cached instance
+    (SfProject as unknown as { defaultInstance?: SfProject }).defaultInstance = undefined;
   }
 }
 
@@ -72,9 +84,16 @@ export class MockOrg {
   public readonly testData = new MockTestOrgData();
   public readonly soql: string[] = [];
   public readonly restCalls: RestCall[] = [];
+  /** Names of the sobjects passed to Connection.describe (see onDescribe) */
+  public readonly describeCalls: string[] = [];
+
+  /** Raw connection requests (e.g. sobject insert) seen by the mock, for assertions */
+  public readonly connectionRequests: any[] = [];
 
   private queryRoutes: QueryRoute[] = [];
+  private requestRoutes: Array<{ pattern: RegExp; method?: string; handler: (request: any) => any }> = [];
   private restRoutes: RestRoute[] = [];
+  private describeRoutes = new Map<string, any>();
 
   public constructor(private readonly $$: MockTestContext) {}
 
@@ -140,10 +159,22 @@ export class MockOrg {
     return this;
   }
 
-  /** Stub a MetadataApi method (describe, list, read, ...). A function result is called for each request. */
+  /** Answer Connection.describe(objectName). The result may be a function of the name; an Error result is rejected. */
+  public onDescribe(objectName: string, result: any): this {
+    this.describeRoutes.set(objectName, result);
+    return this;
+  }
+
+  /** Answer a raw connection request (e.g. sobject insert) whose URL matches. Handler gets the jsforce request. */
+  public onRequest(method: string | undefined, pattern: RegExp, handler: (request: any) => any): this {
+    this.requestRoutes.push({ method, pattern, handler });
+    return this;
+  }
+
+  /** Stub a MetadataApi method (describe, list, read, ...). A function result is called for each request (with the call arguments). */
   public stubMetadata(method: string, result: any): this {
-    this.$$.SANDBOX.stub(MetadataApi.prototype, method as any).callsFake(() =>
-      Promise.resolve(typeof result === 'function' ? (result as () => any)() : result)
+    this.$$.SANDBOX.stub(MetadataApi.prototype, method as any).callsFake((...args: unknown[]) =>
+      Promise.resolve(typeof result === 'function' ? (result as (...a: unknown[]) => any)(...args) : result)
     );
     return this;
   }
@@ -160,6 +191,27 @@ export class MockOrg {
       }
       const records = typeof route.records === 'function' ? route.records(soql) : route.records;
       return Promise.resolve({ done: true, totalSize: records.length, records });
+    }
+    const describeMatch = url.pathname.match(/\/sobjects\/([^/]+)\/describe\/?$/);
+    if (describeMatch) {
+      const name = decodeURIComponent(describeMatch[1]);
+      this.describeCalls.push(name);
+      if (!this.describeRoutes.has(name)) {
+        return Promise.reject(new Error(`MockOrg: unmocked describe: ${name}`));
+      }
+      const result = this.describeRoutes.get(name);
+      if (result instanceof Error) {
+        return Promise.reject(result);
+      }
+      return Promise.resolve(typeof result === 'function' ? (result as (n: string) => any)(name) : result);
+    }
+    const reqMethod = typeof request === 'string' ? 'GET' : ((request.method as string) ?? 'GET');
+    const reqRoute = this.requestRoutes.find(
+      (r) => (!r.method || r.method === reqMethod) && r.pattern.test(url.toString())
+    );
+    if (reqRoute) {
+      this.connectionRequests.push(request);
+      return Promise.resolve(reqRoute.handler(request));
     }
     // org.refreshAuth
     if (/^\/services\/data(\/v[\d.]+)?\/?$/.test(url.pathname)) {
