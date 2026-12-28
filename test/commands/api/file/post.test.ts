@@ -68,6 +68,18 @@ describe('api file post Tests', () => {
     ]);
   });
 
+  it('removes the Id and FileType columns when no -c is given', async () => {
+    await fs.writeFile(csvPath, `Id,FileType,PathOnClient,VersionData\n068000000000001AAA,TEXT,one.txt,${file1}\n`);
+    insertOk();
+
+    const { exitCode } = await runCommand(FilePost, ['-r', csvPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(bodies()).to.deep.equal([
+      { PathOnClient: 'one.txt', VersionData: Buffer.from('hello one').toString('base64') },
+    ]);
+  });
+
   it('errors when a requested column is not in the CSV', async () => {
     await fs.writeFile(csvPath, `PathOnClient,VersionData\none.txt,${file1}\n`);
     insertOk();

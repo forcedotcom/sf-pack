@@ -4,6 +4,7 @@ import { Org } from '@salesforce/core';
 import FormData from 'form-data';
 import { SfClient, ApiKind } from '../../src/helpers/sf-client.js';
 import Utils, { RestAction } from '../../src/helpers/utils.js';
+import { SfTasks } from '../../src/helpers/sf-tasks.js';
 import Setup from '../helpers/setup.js';
 import { MockOrg, MockTestContext, API_VERSION } from './mock-org.js';
 
@@ -115,6 +116,12 @@ describe('Sf Client Tests', () => {
         const headers = sfClient.getHeaders();
         expectAuth(headers);
         expect(headers.Host).to.equal(mockOrg.instanceUrl.split('//')[1]);
+      });
+      it('Can Handle missing access token', async () => {
+        $$.SANDBOX.stub(SfTasks, 'getOrgInfo').resolves({ instanceUrl: mockOrg.instanceUrl });
+        const err = await getError(() => sfClient.initialize());
+        expect(err.message).to.equal('unable to read the access token for org');
+        expect(sfClient.getHeaders()).to.be.null;
       });
       it('Can GET Scehma', async () => {
         const sobjects = [{ name: 'Account' }, { name: 'Contact' }, { name: 'Lead' }];

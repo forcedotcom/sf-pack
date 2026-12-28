@@ -327,6 +327,15 @@ describe('Sf Core Tests', () => {
       expect(value).to.contain('ext', `${typeName} value (${value}) missing 'ext'`);
     });
 
+    it('Can Handle picklist-ish without picklist values', () => {
+      for (const typeName of ['picklist', 'multipicklist']) {
+        const field = createField(typeName);
+        expect(SfCore.generateValue(field)).to.equal(`No picklist Values for: ${field.name} (${typeName})`);
+        field.picklistValues = [];
+        expect(SfCore.generateValue(field)).to.equal(`No picklist Values for: ${field.name} (${typeName})`);
+      }
+    });
+
     it('Can Create picklist-ish', () => {
       const picklistObjects = [
         { 

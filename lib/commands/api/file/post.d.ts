@@ -12,5 +12,5 @@ export default class Post extends FileBase {
     };
     protected doFileAction(recordRaw: object): Promise<RestResult | null>;
     protected postFile(objectName: string, objectRecord: any, filePath: string): Promise<any>;
-    protected sanitizeRecord(rawRecord: object, columns?: string[]): any;
+    protected sanitizeRecord(rawRecord: object, columns: string[] | null): any;
 }

@@ -1,7 +1,7 @@
 {
   "name": "@salesforce/sf-pack",
   "description": "ESM Plugin Extensions",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "author": "Salesforce",
   "dependencies": {
     "@oclif/core": "^5.1.20",

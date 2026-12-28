@@ -36,7 +36,7 @@ export default class Post extends FileBase {
     // }
     
     // const filePath = path.join(this.filesPath, recordId);
-    const record = this.columns ? this.sanitizeRecord(recordRaw, this.columns) : recordRaw;
+    const record = this.sanitizeRecord(recordRaw, this.columns);
 
     if (!filePath) {
       this.errors.push(`No file path found for record: ${JSON.stringify(record)}.`);
@@ -103,7 +103,7 @@ export default class Post extends FileBase {
     }
   }
 
-  protected sanitizeRecord(rawRecord: object, columns: string[] = []): any {
+  protected sanitizeRecord(rawRecord: object, columns: string[] | null): any {
     const raw = rawRecord as Record<string, unknown>;
     if (columns) {
       const newRaw: Record<string, unknown> = {};
@@ -116,21 +116,13 @@ export default class Post extends FileBase {
           );
         }
       }
-      const keys: string[] = Object.keys(raw);
-      for (const key of keys) {
-        if (columns.includes(key)) {
-          continue;
-        }
-        delete raw[key];
-      }
-    } else {
-      for (const key of ['Id', 'FileType']) {
-        if (key in raw) {
-          delete raw[key];
-        }
-      }
+      return newRaw;
     }
-    return raw;
+    const copy: Record<string, unknown> = { ...raw };
+    for (const key of ['Id', 'FileType']) {
+      delete copy[key];
+    }
+    return copy;
   }
 
 }

@@ -75,11 +75,15 @@ export class SfClient {
       throw new Error('unable to read the instance url for org');
     }
 
+    if (!fields.accessToken) {
+      throw new Error('unable to read the access token for org');
+    }
+
     this.accessToken = fields.accessToken;
     this.instanceUrl = fields.instanceUrl;
 
     this.headers = {
-      Authorization: `Bearer ${String(this.accessToken)}`,
+      Authorization: `Bearer ${fields.accessToken}`,
       Host: this.instanceUrl.split('//')[1],
     };
   }
@@ -247,11 +251,12 @@ export class SfClient {
     });
 
     const uri = await this.getUri(objectName);
+    // getUri initializes the client, which always sets the access token (or throws)
     const result = await Utils.getRestResult(
       RestAction.POST,
       uri,
       form,
-      form.getHeaders({ Authorization: `Bearer ${String(this.accessToken)}` }),
+      form.getHeaders({ Authorization: `Bearer ${this.accessToken as string}` }),
       [200, 201]
     );
 

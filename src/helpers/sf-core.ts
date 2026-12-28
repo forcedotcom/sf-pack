@@ -171,7 +171,6 @@ export class SfCore {
 
     const getValue = (fld: Field): any => {
       if(!this.ignoreFieldTypes.includes(fld.type)) {
-        const index = 0;
         switch (fld.type) {
           case 'anytype':
           case 'string':
@@ -228,24 +227,24 @@ export class SfCore {
             return `${fld.name}@${noUnderscoreName}.email.org`;
 
           case 'phone': {
-            const phone = `555-${getRand(100, 999)}-${getRand(1000, 9999)} ext ${index + 1}`;
+            const phone = `555-${getRand(100, 999)}-${getRand(1000, 9999)} ext ${getRand(1, 1000)}`;
             // phone max is 40
             return `${phone.substring(0, 40)}`;
           }
           case 'multipicklist': {
-            if (fld.picklistValues?.length === 0) {
+            if (!fld.picklistValues?.length) {
               return `No picklist Values for: ${fld.name} (${fld.type})`;
             }
-            const count = Math.ceil(fld.picklistValues!.length / 2);
-            const values = getPicklist(fld.picklistValues!, count);
+            const count = Math.ceil(fld.picklistValues.length / 2);
+            const values = getPicklist(fld.picklistValues, count);
             return values ? `${values.join(';').replace(/'/g, "\\'")}` : null;
           }
           case 'combobox':
           case 'picklist': {
-            if (fld.picklistValues?.length === 0) {
+            if (!fld.picklistValues?.length) {
               return `No picklist Values for: ${fld.name} (${fld.type})`;
             }
-            const value = getPicklist(fld.picklistValues!, 1);
+            const value = getPicklist(fld.picklistValues, 1);
             return value ? `${value.join(';').replace(/'/g, "\\'")}` : null;
           }
           case 'url':

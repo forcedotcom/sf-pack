@@ -51,10 +51,14 @@ export default class Get extends CommandBase {
     for await (const response of sfClient.getByIds(flags.metadata as string, ids, apiKind)) {
       const outFilePath: string = flags.file || '{Id}.json';
       const content = response.getContent();
+      if (!response.id) {
+        this.raiseError('The API response did not contain a record Id.');
+      }
+      const id = response.id;
       if (response.isBinary) {
-        await Utils.writeFile(outFilePath.replace('{Id}', String(response.id)), content);
+        await Utils.writeFile(outFilePath.replace('{Id}', id), content);
       } else {
-        await Utils.writeFile(outFilePath.replace('{Id}', String(response.id)), JSON.stringify(content));
+        await Utils.writeFile(outFilePath.replace('{Id}', id), JSON.stringify(content));
       }
     }
   }
