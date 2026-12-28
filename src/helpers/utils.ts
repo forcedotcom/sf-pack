@@ -201,7 +201,8 @@ export default class Utils {
     if (isGlob) {
       // Globs should be specific so just return
       // glob ONLY works with forward slashes...sigh
-      fileItems = await glob(Utils.replaceBackslashes(rootPath));
+      // glob does not guarantee result order (it varies by platform/filesystem) - sort for deterministic output
+      fileItems = (await glob(Utils.replaceBackslashes(rootPath))).sort();
       for (const filePath of fileItems) {
         yield Utils.normalizePath(filePath as string);
       }

@@ -83,11 +83,11 @@ describe('source permissions Tests', () => {
       'Record Types',
     ]);
 
-    // permission sets are scanned before profiles
+    // permission sets are scanned before profiles; files within a folder are sorted
     expect(book['Objects']).to.deep.equal([
-      ['API Name', 'SetOne', 'sample', 'Other'],
+      ['API Name', 'SetOne', 'Other', 'sample'],
       ['Type', 'Permission Set', 'Profile', 'Profile'],
-      ['Contact', 'All', 'All', 'C R U D V'],
+      ['Contact', 'All', 'C R U D V', 'All'],
       ['Account', 'C R U D V', 'C R U D V', 'C R U D V'],
     ]);
     expect(book['Fields'][2]).to.deep.equal(['SOS_Data_Codes__c.DoDM_1336_05_Required_Data_Code__c', 'R U', 'R U', 'R U']);
@@ -112,10 +112,10 @@ describe('source permissions Tests', () => {
       'Scanning metadata in: **/profiles/*.profile-meta.xml',
     ]);
     const objects = (await sheets())['Objects'];
-    // two profiles (sample, Other) and no permission sets
-    expect(objects[0].slice(1)).to.deep.equal(['sample', 'Other']);
+    // two profiles (Other, sample) and no permission sets
+    expect(objects[0].slice(1)).to.deep.equal(['Other', 'sample']);
     expect(objects[1].slice(1)).to.deep.equal(['Profile', 'Profile']);
-    expect(objects.find((r) => r[0] === 'Contact')).to.deep.equal(['Contact', 'All', 'C R U D V']);
+    expect(objects.find((r) => r[0] === 'Contact')).to.deep.equal(['Contact', 'C R U D V', 'All']);
   });
 
   it('uses the default project directory when --source is omitted', async () => {
@@ -125,7 +125,7 @@ describe('source permissions Tests', () => {
     expect(exitCode).to.equal(0);
     expect(process.cwd()).to.equal(originalCwd);
     const objects = (await sheets())['Objects'];
-    expect(objects[0]).to.deep.equal(['API Name', 'SetOne', 'sample', 'Other']);
+    expect(objects[0]).to.deep.equal(['API Name', 'SetOne', 'Other', 'sample']);
   });
 
   it('keeps a profile and a permission set with the same name in separate columns', async () => {
@@ -138,10 +138,10 @@ describe('source permissions Tests', () => {
     expect(warnings).to.deep.equal([]);
     expect(exitCode).to.equal(0);
     const objects = (await sheets())['Objects'];
-    expect(objects[0]).to.deep.equal(['API Name', 'SetOne', 'SetOne', 'sample', 'Other']);
+    expect(objects[0]).to.deep.equal(['API Name', 'SetOne', 'Other', 'SetOne', 'sample']);
     expect(objects[1]).to.deep.equal(['Type', 'Permission Set', 'Profile', 'Profile', 'Profile']);
-    // permission set value and profile value both present (Contact: set 'All', profiles 'All'/'C R U D V')
-    expect(objects.find((r) => r[0] === 'Contact')).to.deep.equal(['Contact', 'All', 'All', 'All', 'C R U D V']);
+    // permission set value and profile value both present (Contact: set 'All', profiles 'C R U D V'/'All'/'All')
+    expect(objects.find((r) => r[0] === 'Contact')).to.deep.equal(['Contact', 'All', 'C R U D V', 'All', 'All']);
   });
 
   describe('buildSheet errors', () => {
