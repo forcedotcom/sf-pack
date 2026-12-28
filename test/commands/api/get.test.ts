@@ -30,7 +30,7 @@ describe('api get Tests', () => {
 
   it('writes the JSON body of each id to the {Id} file pattern', async () => {
     mockOrg.onRest(RestAction.GET, /\/sobjects\/Account\/(\w+)\/$/, (url: string) => ({
-      Id: url.match(/Account\/(\w+)\//)[1],
+      Id: url.match(/Account\/(\w+)\//)![1],
       Name: 'Acme',
     }));
 

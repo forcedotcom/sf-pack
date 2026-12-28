@@ -4,7 +4,7 @@ import Utils, { RestResult } from './utils.js';
 import { SfClient } from './sf-client.js';
 
 export abstract class FileBase extends CommandBase {
-  public static readonly;
+  public static readonly: undefined;
 
   public static readonly flags = {
     records: Flags.file({
@@ -42,19 +42,19 @@ export abstract class FileBase extends CommandBase {
 
   protected errors: string[] = [];
 
-  protected sfClient: SfClient = null;
+  protected sfClient: SfClient = null as unknown as SfClient;
 
   protected counter = 0;
 
-  protected records: string = null;
+  protected records: string = null as unknown as string;
 
-  protected columns: string[] = null;
+  protected columns: string[] | null = null;
 
-  protected filesPath: string = null;
+  protected filesPath: string | null = null;
 
-  protected metadataType: string = null;
+  protected metadataType: string = null as unknown as string;
 
-  protected metadataName: string = null;
+  protected metadataName: string = null as unknown as string;
 
   protected async runInternal(): Promise<void> {
     // this.flags = (await this.parse(FileBase))?.flags;
@@ -65,7 +65,7 @@ export abstract class FileBase extends CommandBase {
     this.filesPath = this.flags.filespath;
 
     this.metadataType = this.flags.metadata ?? 'ContentVersion';
-    this.metadataInfo = SfClient.metaDataInfo[this.metadataType];
+    this.metadataInfo = (SfClient.metaDataInfo as Record<string, unknown>)[this.metadataType];
     
     this.debug(`MetadataInfo: ${JSON.stringify(this.metadataInfo)}`);
     if (!this.metadataInfo) {
@@ -91,7 +91,7 @@ export abstract class FileBase extends CommandBase {
       return;
     }
 
-    this.sfClient = new SfClient(this.org);
+    this.sfClient = new SfClient(this.requiredOrg);
     
     for await (const recordRaw of Utils.parseCSVFile(this.records)) {
       if (this.errors.length > 0 && this.flags.allornothing) {
@@ -121,5 +121,5 @@ export abstract class FileBase extends CommandBase {
     this.flags = (await this.parse(FileBase))?.flags;
   }
   
-  protected abstract doFileAction(record: object): Promise<RestResult>;
+  protected abstract doFileAction(record: object): Promise<RestResult | null>;
 }

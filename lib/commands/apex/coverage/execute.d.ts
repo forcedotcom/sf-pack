@@ -4,7 +4,7 @@ export default class Execute extends CommandBase {
     static description: string;
     static examples: string[];
     static readonly flags: {
-        wait: import("@oclif/core/interfaces").OptionFlag<number, import("@oclif/core/interfaces").CustomOptions>;
+        wait: import("@oclif/core/interfaces").OptionFlag<number | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
     protected runInternal(): Promise<void>;
 }

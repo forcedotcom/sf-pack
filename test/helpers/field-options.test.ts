@@ -14,7 +14,7 @@ const fieldOptions = new TestFieldOptions();;
 
 describe('FieldOptions Tests', () => {
   it('Can handle null', async () => {
-    const result = fieldOptions.removeExcluded(null);
+    const result = fieldOptions.removeExcluded(null as unknown as Field[]);
     expect(result).to.be.null;
   });
 

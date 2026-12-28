@@ -55,18 +55,18 @@ export declare class SfValidationRule extends SfEntity {
     errorDisplayField: string;
 }
 export declare class SfQuery {
-    static getCustomApplications(org: Org): Promise<SfEntity[]>;
-    static getSetupEntityTypes(org: Org): Promise<string[]>;
-    static getFolders(org: Org): Promise<SfFolder[]>;
-    static getPermissions(org: Org): Promise<Map<string, SfPermissionSet>>;
-    static getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[]>;
-    static getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[]>;
-    static getSetupEntityAccessForTypes(org: Org, setupEntityTypeNames: string[]): Promise<SfSetupEntityAccess[]>;
+    static getCustomApplications(org: Org): Promise<SfEntity[] | null>;
+    static getSetupEntityTypes(org: Org): Promise<string[] | null>;
+    static getFolders(org: Org): Promise<SfFolder[] | null>;
+    static getPermissions(org: Org): Promise<Map<string, SfPermissionSet> | null>;
+    static getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[] | null>;
+    static getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[] | null>;
+    static getSetupEntityAccessForTypes(org: Org, setupEntityTypeNames: string[]): Promise<SfSetupEntityAccess[] | null>;
     static queryOrg(org: Org, query: string, isToolingAPIQuery?: boolean | undefined, allRows?: boolean | undefined): Promise<Record[]>;
-    static getApexTestClasses(org: Org, namespacePrefixes?: string[]): Promise<SfEntity[]>;
-    static getCodeCoverage(org: Org): Promise<SfCodeCoverage>;
-    static getValidationRules(org: Org, includeLogic?: boolean): Promise<SfValidationRule[]>;
+    static getApexTestClasses(org: Org, namespacePrefixes?: string[]): Promise<SfEntity[] | null>;
+    static getCodeCoverage(org: Org): Promise<SfCodeCoverage | null>;
+    static getValidationRules(org: Org, includeLogic?: boolean): Promise<SfValidationRule[] | null>;
     static waitForRecordCount(org: Org, query: string, recordCount?: number, maxWaitSeconds?: number, sleepMilliseconds?: number): AsyncGenerator<number, void, void>;
-    static waitForApexTests(org: Org, parentJobId: string, waitCountMaxSeconds?: number): AsyncGenerator<number, number, void>;
-    static getInClause(values?: string[], isValueNumeric?: boolean): string;
+    static waitForApexTests(org: Org, parentJobId: string | null, waitCountMaxSeconds?: number): AsyncGenerator<number, number | null, void>;
+    static getInClause(values?: string[], isValueNumeric?: boolean): string | null;
 }

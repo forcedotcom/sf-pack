@@ -61,7 +61,7 @@ describe('source profile Tests', () => {
     expect(exitCode).to.equal(0);
     expect(logs).to.include(`Reading metadata in: ${profilesDir}`);
     const profilePath = logs.find((l) => l.startsWith('\tProcessing:'))?.slice('\tProcessing: '.length);
-    expect(path.basename(profilePath)).to.equal('sample.profile-meta.xml');
+    expect(path.basename(profilePath!)).to.equal('sample.profile-meta.xml');
     expect(logs).to.include('CustomObjects: Account,Contact');
     expect(logs).to.include('Gathering (1/2) Account schema...');
     expect(logs).to.include('Gathering (2/2) Contact schema...');
@@ -95,7 +95,7 @@ describe('source profile Tests', () => {
       `Compatibility with '${mockOrg.testData.username}' can only be ensured if these permissions are removed.`
     );
     // modifying is not requested: file untouched
-    expect((await fs.readFile(profilePath, 'utf8')).includes('standard-Source_Document__c')).to.be.true;
+    expect((await fs.readFile(profilePath!, 'utf8')).includes('standard-Source_Document__c')).to.be.true;
   });
 
   it('lists objects that cannot be described in the org', async () => {

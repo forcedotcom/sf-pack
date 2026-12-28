@@ -38,7 +38,7 @@ export abstract class DeltaProvider {
   ];
 
   public deltaOptions = new DeltaOptions();
-  public logFilePath: string;
+  public logFilePath: string | undefined;
 
   public abstract name: string;
   public abstract deltaLineToken: string;
@@ -258,7 +258,7 @@ export abstract class DeltaProvider {
                 await this.logMessage(`Already Copied ${filePath} - skipping`);
                 continue;
               }
-              if (filePath.startsWith(fullCopyPath) || path.basename(filePath).startsWith(deltaFileBaseName)) {
+              if ((fullCopyPath !== null && filePath.startsWith(fullCopyPath)) || path.basename(filePath).startsWith(deltaFileBaseName)) {
                 // are we ignoring this file?
                 if (ignoreSet.has(filePath)) {
                   await this.logMessage(`Delta (${deltaKind}) ignored: ${filePath}`, true);

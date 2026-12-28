@@ -14,7 +14,7 @@ describe('sf-query NUTs', () => {
   });
 
   it('getApexTestClasses finds LeadTest', async () => {
-    const classes = await SfQuery.getApexTestClasses(org);
+    const classes = (await SfQuery.getApexTestClasses(org))!;
     expect(classes.map((c) => c.name)).to.include('LeadTest');
   });
 
@@ -24,7 +24,7 @@ describe('sf-query NUTs', () => {
   });
 
   it('getCodeCoverage returns a coverage object', async () => {
-    const coverage = await SfQuery.getCodeCoverage(org);
+    const coverage = (await SfQuery.getCodeCoverage(org))!;
     coverage.calculateCodeCoverage();
     expect(coverage).to.be.instanceOf(SfCodeCoverage);
     expect(coverage.codeCoverage).to.be.an('array');
@@ -48,13 +48,13 @@ describe('sf-query NUTs', () => {
   });
 
   it('getFolders includes the SfPack report folder', async () => {
-    const folders = await SfQuery.getFolders(org);
+    const folders = (await SfQuery.getFolders(org))!;
     expect(folders).to.be.an('array').with.length.greaterThan(0);
     expect(folders.map((f) => f.developerName)).to.include('SfPack_Reports');
   });
 
   it('getPermissions includes the SfPack_LeadTest permission set', async () => {
-    const permissions = await SfQuery.getPermissions(org);
+    const permissions = (await SfQuery.getPermissions(org))!;
     expect(permissions.size).to.be.greaterThan(0);
     expect([...permissions.values()].map((p) => p.name)).to.include('SfPack_LeadTest');
   });
@@ -79,9 +79,9 @@ describe('sf-query NUTs', () => {
   });
 
   it('getValidationRules finds SfPack_Never_Block (with logic)', async () => {
-    const rules = await SfQuery.getValidationRules(org);
+    const rules = (await SfQuery.getValidationRules(org))!;
     expect(rules).to.be.an('array').with.length.greaterThan(0);
-    const withLogic = await SfQuery.getValidationRules(org, true);
+    const withLogic = (await SfQuery.getValidationRules(org, true))!;
     expect(withLogic.length).to.equal(rules.length);
     expect(withLogic.some((r) => r.errorConditionFormula?.includes('SFPACK_BLOCK'))).to.be.true;
   });

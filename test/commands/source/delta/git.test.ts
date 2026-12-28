@@ -40,7 +40,7 @@ describe('GitDeltaProvider Tests', function () {
   describe('loadDeltaFile Tests', function () {
     it('Can handle null', async function () {
       expect(gitProvider.deltas.size).equals(0);
-      await gitProvider.loadDeltaFile(null);
+      await gitProvider.loadDeltaFile(null as unknown as string);
       expect(gitProvider.deltas.size).equals(0);
     });
     it('Can load git diff file', async function () {

@@ -57,10 +57,10 @@ export default class Permissions extends CommandBase {
 
   protected defaultReportHeaderName = '_HEADERS_';
 
-  protected objectMetadata: Map<string, ObjectDetail>;
-  protected fieldMetadata: Map<string, FieldDetail>;
-  protected permissions: Map<string, PermissionSet>;
-  protected reportHeaders: string[];
+  protected objectMetadata!: Map<string, ObjectDetail>;
+  protected fieldMetadata!: Map<string, FieldDetail>;
+  protected permissions!: Map<string, PermissionSet>;
+  protected reportHeaders!: string[];
 
   protected static getPermissionKey(permSet: PermissionSet): string {
     return `${permSet.isProfile ? 'Profile' : 'PermissionSet'}:${permSet.name}`;
@@ -107,7 +107,7 @@ export default class Permissions extends CommandBase {
       workbookMap.set('Tabs', this.buildSheet('tabVisibilities'));
       workbookMap.set('Record Types', this.buildSheet('recordTypeVisibilities'));
     } finally {
-      if (originalCwd !== flags.source) {
+      if (originalCwd && originalCwd !== flags.source) {
         process.chdir(originalCwd);
       }
     }
@@ -122,12 +122,15 @@ export default class Permissions extends CommandBase {
 
   protected buildSheet(
     permCollectionPropertyName: string,
-    metadataDetails: Map<string, MetadataDetail> = null
+    metadataDetails: Map<string, MetadataDetail> | null = null
   ): string[][] {
     // Build map of metadata to permisisons
     const metaDataToPermissionsMap = new Map<string, string[][]>();
     for (const [permissionSetName, permissionSet] of this.permissions) {
-      const permSetObject: Map<string, MetaDataPermission> = permissionSet[`${permCollectionPropertyName}`] || [];
+      const permSetObject: Map<string, MetaDataPermission> =
+        (permissionSet as unknown as Record<string, Map<string, MetaDataPermission> | undefined>)[
+          permCollectionPropertyName
+        ] ?? new Map<string, MetaDataPermission>();
       // permissionSetName is the internal (type + name) key
       // Add permissions for each metadata object
       for (const [apiName, perm] of permSetObject) {
@@ -135,7 +138,7 @@ export default class Permissions extends CommandBase {
           // create placeholders for missing metadata
           metaDataToPermissionsMap.set(apiName, []);
         }
-        const sheetData = metaDataToPermissionsMap.get(apiName);
+        const sheetData = metaDataToPermissionsMap.get(apiName) ?? [];
         sheetData.push([permissionSetName, SfPermission.getPermissionString(perm)]);
         metaDataToPermissionsMap.set(apiName, sheetData);
       }
@@ -169,12 +172,12 @@ export default class Permissions extends CommandBase {
     const typeRow = ['Type'];
 
     for (const entry of emptyMetadataRow) {
-      columns.push(entry[0] as string);
+      columns.push(entry[0]);
       typeRow.push('');
     }
     // Internal column keys (type + name) so a profile and a permission set with the same name don't collide.
     // The displayed header is just the readable name; the 'Type' row tells them apart.
-    const columnKeys = new Array<string>(columns.length).fill(undefined);
+    const columnKeys = new Array<string | undefined>(columns.length).fill(undefined);
     for (const [permKey, permSet] of this.permissions) {
       columns.push(permSet.name);
       columnKeys.push(permKey);
@@ -236,16 +239,25 @@ export default class Permissions extends CommandBase {
 
   protected processObjectMeta(filePath: string, json: any): void {
     const objectDetail = ObjectDetail.fromJson(filePath, json);
+    if (!objectDetail) {
+      this.raiseError(`Unable to read object metadata: ${filePath}`);
+    }
     this.objectMetadata.set(objectDetail.name, objectDetail);
   }
 
   protected processFieldMeta(filePath: string, json: any): void {
     const fieldDetail = FieldDetail.fromJson(filePath, json);
+    if (!fieldDetail) {
+      this.raiseError(`Unable to read field metadata: ${filePath}`);
+    }
     this.fieldMetadata.set(fieldDetail.name, fieldDetail);
   }
 
   protected processPermissionSetMeta(filePath: string, json: any): void {
     const permSet = PermissionSet.fromJson(filePath, json);
+    if (!permSet) {
+      this.raiseError(`Unable to read permission set metadata: ${filePath}`);
+    }
     this.permissions.set(Permissions.getPermissionKey(permSet), permSet);
   }
 }

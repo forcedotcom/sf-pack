@@ -4,6 +4,7 @@ import { Org } from '@salesforce/core';
 import FormData from 'form-data';
 import { SfClient, ApiKind } from '../../src/helpers/sf-client.js';
 import Utils, { RestAction } from '../../src/helpers/utils.js';
+import { SfTasks } from '../../src/helpers/sf-tasks.js';
 import Setup from '../helpers/setup.js';
 import { MockOrg, MockTestContext, API_VERSION } from './mock-org.js';
 
@@ -31,7 +32,7 @@ const toolingIds = toolingRecords.map((r) => r.Id);
 
 const escapeRegex = (s: string): RegExp => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 // The last path segment of a URL (the record Id for sobjects URLs)
-const idFromUrl = (url: string): string => url.split('/').filter(Boolean).pop();
+const idFromUrl = (url: string): string => url.split('/').filter(Boolean).pop()!;
 
 // Runs fn and returns the thrown error (fails the test if nothing is thrown)
 const getError = async (fn: () => Promise<unknown>): Promise<Error> => {
@@ -55,7 +56,7 @@ const readStream = (stream: NodeJS.ReadableStream): Promise<string> =>
   new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     stream.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-    stream.on('end', () => resolve(Buffer.concat(chunks as unknown as Uint8Array[]).toString('utf8')));
+    stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     stream.on('error', reject);
     stream.resume();
     setTimeout(() => reject(new Error('readStream timed out')), 5000).unref();
@@ -74,8 +75,8 @@ describe('Sf Client Tests', () => {
     expect(headers.Authorization).to.equal(`Bearer ${mockOrg.testData.accessToken}`);
   };
   const mockAccountGet = (): void => {
-    mockOrg.onRest(RestAction.GET, /\/sobjects\/Account\/\w+\/$/, (url) =>
-      accounts.find((a) => a.Id === idFromUrl(url as string))
+    mockOrg.onRest(RestAction.GET, /\/sobjects\/Account\/\w+\/$/, (url: string) =>
+      accounts.find((a) => a.Id === idFromUrl(url))
     );
   };
 
@@ -88,7 +89,7 @@ describe('Sf Client Tests', () => {
   describe('Rest Client Tests', () => {
     describe('do Tests', () => {
       it('Can Handle Nulls', async () => {
-        const err = await getError(() => Promise.resolve(new SfClient(null)));
+        const err = await getError(() => Promise.resolve(new SfClient(null as unknown as Org)));
         expect(err.message).to.equal('org is required');
       });
       it('Can set API Version', async () => {
@@ -115,6 +116,12 @@ describe('Sf Client Tests', () => {
         const headers = sfClient.getHeaders();
         expectAuth(headers);
         expect(headers.Host).to.equal(mockOrg.instanceUrl.split('//')[1]);
+      });
+      it('Can Handle missing access token', async () => {
+        $$.SANDBOX.stub(SfTasks, 'getOrgInfo').resolves({ instanceUrl: mockOrg.instanceUrl });
+        const err = await getError(() => sfClient.initialize());
+        expect(err.message).to.equal('unable to read the access token for org');
+        expect(sfClient.getHeaders()).to.be.null;
       });
       it('Can GET Scehma', async () => {
         const sobjects = [{ name: 'Account' }, { name: 'Contact' }, { name: 'Lead' }];
@@ -151,7 +158,7 @@ describe('Sf Client Tests', () => {
         expect(await sfClient.getBaseUri()).to.equal(`${mockOrg.instanceUrl}/services/data/v61.0/`);
       });
       it('Can GET Default Scehma Handle Nulls', async () => {
-        const err = await getError(() => sfClient.getMetadataSchema(null));
+        const err = await getError(() => sfClient.getMetadataSchema(null as unknown as string));
         expect(err.message).to.equal('metadataType parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });
@@ -188,16 +195,16 @@ describe('Sf Client Tests', () => {
         expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/tooling/sobjects/${metaDataType}/`);
       });
       it('Can getById Handle Nulls', async () => {
-        let err = await getError(() => sfClient.getById(null, null));
+        let err = await getError(() => sfClient.getById(null as unknown as string, null as unknown as string));
         expect(err.message).to.equal('metadataType parameter is required.');
-        err = await getError(() => sfClient.getById(ApiTestKind.TOOLING.toString(), null));
+        err = await getError(() => sfClient.getById(ApiTestKind.TOOLING.toString(), null as unknown as string));
         expect(err.message).to.equal('id parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });
       it('Can getByIds Handle Nulls', async () => {
-        let err = await getError(() => drain(sfClient.getByIds(null, null)));
+        let err = await getError(() => drain(sfClient.getByIds(null as unknown as string, null as unknown as string[])));
         expect(err.message).to.equal('metadataType parameter is required.');
-        err = await getError(() => drain(sfClient.getByIds(ApiTestKind.TOOLING.toString(), null)));
+        err = await getError(() => drain(sfClient.getByIds(ApiTestKind.TOOLING.toString(), null as unknown as string[])));
         expect(err.message).to.equal('ids parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });
@@ -234,8 +241,8 @@ describe('Sf Client Tests', () => {
       });
       it('Can get Tooling Instance', async () => {
         const metaDataType = ApiTestKind.TOOLING.toString();
-        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexCodeCoverageAggregate\/\w+\/$/, (url) =>
-          toolingRecords.find((r) => r.Id === idFromUrl(url as string))
+        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexCodeCoverageAggregate\/\w+\/$/, (url: string) =>
+          toolingRecords.find((r) => r.Id === idFromUrl(url))
         );
         for (const id of toolingIds) {
           const result = (await sfClient.getById(metaDataType, id, ApiKind.TOOLING)).getContent();
@@ -247,8 +254,8 @@ describe('Sf Client Tests', () => {
       });
       it('Can get Tooling Instances', async () => {
         const metaDataType = ApiTestKind.TOOLING.toString();
-        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexCodeCoverageAggregate\/\w+\/$/, (url) =>
-          toolingRecords.find((r) => r.Id === idFromUrl(url as string))
+        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexCodeCoverageAggregate\/\w+\/$/, (url: string) =>
+          toolingRecords.find((r) => r.Id === idFromUrl(url))
         );
         const results = await drain(sfClient.getByIds(metaDataType, toolingIds, ApiKind.TOOLING));
         expect(results.map((r) => r.getContent().Id)).to.deep.equal(toolingIds);
@@ -332,7 +339,7 @@ describe('Sf Client Tests', () => {
             Description: desc,
           })),
         };
-        mockOrg.onRest(RestAction.PATCH, /\/composite\/sobjects\/$/, (_url, data: typeof patchObj) =>
+        mockOrg.onRest(RestAction.PATCH, /\/composite\/sobjects\/$/, (_url: string, data: typeof patchObj) =>
           data.records.map((r) => ({ id: r.id, success: true, errors: [] }))
         );
 
@@ -366,16 +373,16 @@ describe('Sf Client Tests', () => {
         expect(err.message).to.equal('record parameter is required.');
       });
       it('Can updateByRecord handle nulls', async () => {
-        let err = await getError(() => sfClient.updateByRecord(null, null));
+        let err = await getError(() => sfClient.updateByRecord(null as unknown as string, null));
         expect(err.message).to.equal('metadataType parameter is required.');
         err = await getError(() => sfClient.updateByRecord(ApiTestKind.DEFAULT.toString(), null));
         expect(err.message).to.equal('record parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });
       it('Can getByRecords handle nulls', async () => {
-        let err = await getError(() => drain(sfClient.getByRecords(null, null)));
+        let err = await getError(() => drain(sfClient.getByRecords(null as unknown as string, null as unknown as any[])));
         expect(err.message).to.equal('metadataType parameter is required.');
-        err = await getError(() => drain(sfClient.getByRecords(ApiTestKind.TOOLING.toString(), null)));
+        err = await getError(() => drain(sfClient.getByRecords(ApiTestKind.TOOLING.toString(), null as unknown as any[])));
         expect(err.message).to.equal('records parameter is required.');
       });
       it('Can getByRecords', async () => {
@@ -392,9 +399,9 @@ describe('Sf Client Tests', () => {
         );
       });
       it('Can updateByRecords handle nulls', async () => {
-        let err = await getError(() => drain(sfClient.updateByRecords(null, null)));
+        let err = await getError(() => drain(sfClient.updateByRecords(null as unknown as string, null as unknown as any[])));
         expect(err.message).to.equal('metadataType parameter is required.');
-        err = await getError(() => drain(sfClient.updateByRecords(ApiTestKind.TOOLING.toString(), null)));
+        err = await getError(() => drain(sfClient.updateByRecords(ApiTestKind.TOOLING.toString(), null as unknown as any[])));
         expect(err.message).to.equal('records parameter is required.');
       });
       it('Can updateByRecords', async () => {
@@ -427,13 +434,13 @@ describe('Sf Client Tests', () => {
         expect(apiCalls()).to.have.length(1);
       });
       it('Can postObjectMultipart handle nulls', async () => {
-        let err = await getError(() => sfClient.postObjectMultipart(null, null, null, null));
+        let err = await getError(() => sfClient.postObjectMultipart(null as unknown as string, null, null as unknown as string, null as unknown as string));
         expect(err.message).to.equal('objectName parameter is required.');
-        err = await getError(() => sfClient.postObjectMultipart('objectName', null, null, null));
+        err = await getError(() => sfClient.postObjectMultipart('objectName', null, null as unknown as string, null as unknown as string));
         expect(err.message).to.equal('objectRecord parameter is required.');
-        err = await getError(() => sfClient.postObjectMultipart('objectName', 'objectRecord', null, null));
+        err = await getError(() => sfClient.postObjectMultipart('objectName', 'objectRecord', null as unknown as string, null as unknown as string));
         expect(err.message).to.equal('fileName parameter is required.');
-        err = await getError(() => sfClient.postObjectMultipart('objectName', 'objectRecord', 'fileName', null));
+        err = await getError(() => sfClient.postObjectMultipart('objectName', 'objectRecord', 'fileName', null as unknown as string));
         expect(err.message).to.equal('filePath parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });
@@ -499,9 +506,9 @@ describe('Sf Client Tests', () => {
         expect(result.id).to.be.undefined;
       });
       it('Can do Handle Nulls', async () => {
-        let err = await getError(() => drain(sfClient.do(null, null)));
+        let err = await getError(() => drain(sfClient.do(null as unknown as RestAction, null as unknown as string)));
         expect(err.message).to.equal('action parameter is required.');
-        err = await getError(() => drain(sfClient.do(RestAction.GET, null)));
+        err = await getError(() => drain(sfClient.do(RestAction.GET, null as unknown as string)));
         expect(err.message).to.equal('metadataType parameter is required.');
       });
       it('Can do', async () => {
@@ -539,7 +546,7 @@ describe('Sf Client Tests', () => {
       });
       it('Can doAction', async () => {
         mockOrg.onRest(RestAction.GET, /\/limits\/$/, { DailyApiRequests: { Max: 15_000, Remaining: 14_000 } });
-        const err = await getError(() => sfClient.doAction(RestAction.GET, null));
+        const err = await getError(() => sfClient.doAction(RestAction.GET, null as unknown as string));
         expect(err.message).to.equal('uri parameter is required.');
 
         await sfClient.initialize();
@@ -568,14 +575,14 @@ describe('Sf Client Tests', () => {
           `${mockOrg.baseUrl}/redirect`,
           null,
           null,
-          null,
+          null as unknown as number[] | undefined,
           false
         );
         expect(notFollowed.isRedirect).to.be.true;
         expect(notFollowed.redirectUrl).to.equal(target);
       });
       it('Can query handle null', async () => {
-        const err = await getError(() => sfClient.query(null));
+        const err = await getError(() => sfClient.query(null as unknown as string));
         expect(err.message).to.equal('soql parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });

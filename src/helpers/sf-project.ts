@@ -1,7 +1,7 @@
 import { SfProject as SfCoreProject } from '@salesforce/core';
 import Constants from './constants.js';
 export class PackageDirectory {
-  public path: string = null;
+  public path: string | null = null;
   public default = false;
 }
 
@@ -33,7 +33,7 @@ export default class SfProject {
     return Object.assign(new SfProject(), projectJson);
   }
 
-  public getDefaultDirectory(): string {
+  public getDefaultDirectory(): string | null {
     if (!this.packageDirectories) {
       return null;
     }

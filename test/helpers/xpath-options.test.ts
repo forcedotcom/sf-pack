@@ -21,11 +21,11 @@ describe('XPathOptions Tests', () => {
     await options.loadDefaults();
     expect(Array.from(options.rules.keys())).to.deep.equal(['force-app/main/default/profiles/*.profile-meta.xml']);
     const rules = options.rules.get('force-app/main/default/profiles/*.profile-meta.xml');
-    expect(rules.map((r) => r.name)).to.deep.equal(['Bad FieldPermissions', 'Bad UserPermissions']);
-    expect(rules[0].xPath).to.contain('fieldPermissions');
-    expect(rules[0].values).to.include('Account.CleanStatus');
-    expect(rules[1].xPath).to.contain('userPermissions');
-    expect(rules[1].values).to.include('WorkDotComUserPerm');
+    expect(rules!.map((r) => r.name)).to.deep.equal(['Bad FieldPermissions', 'Bad UserPermissions']);
+    expect(rules![0].xPath).to.contain('fieldPermissions');
+    expect(rules![0].values).to.include('Account.CleanStatus');
+    expect(rules![1].xPath).to.contain('userPermissions');
+    expect(rules![1].values).to.include('WorkDotComUserPerm');
   });
 
   it('round trips rules through an options file', async () => {
@@ -37,14 +37,14 @@ describe('XPathOptions Tests', () => {
     expect(saved).to.deep.equal([['a/*.xml', [{ name: 'r1', xPath: '//x', values: ['1', '2'] }]]]);
 
     const loaded = await OptionsFactory.get(XPathOptions, optionsPath);
-    expect(Array.from(loaded.rules.entries())).to.deep.equal([
+    expect(Array.from(loaded!.rules.entries())).to.deep.equal([
       ['a/*.xml', [{ name: 'r1', xPath: '//x', values: ['1', '2'] }]],
     ]);
   });
 
   it('writes the default rules to a new options file', async () => {
     const loaded = await OptionsFactory.get(XPathOptions, optionsPath);
-    expect(loaded.rules.size).to.equal(1);
+    expect(loaded!.rules.size).to.equal(1);
     expect(await Utils.pathExists(optionsPath)).to.be.true;
   });
 

@@ -98,7 +98,7 @@ describe('Xml-Merge Tests', () => {
     it('Diffs Packages w/Log', async () => {
       const logFilePath = path.join(workDir, 'xml-merge.log');
 
-      await xmlMerge.mergeXmlFiles(source, destination, true, null, logFilePath);
+      await xmlMerge.mergeXmlFiles(source, destination, true, null as unknown as Ux | undefined, logFilePath);
 
       const sMerged = await Utils.readObjectFromXmlFile(source);
       const dMerged = await Utils.readObjectFromXmlFile(destination);
@@ -157,7 +157,7 @@ describe('Xml-Merge Tests', () => {
       await Utils.deleteDirectory(dir);
     });
 
-    const logLines = async (): Promise<string[]> => (await Utils.readFile(log)).split(/\r?\n/).filter((l) => l);
+    const logLines = async (): Promise<string[]> => (await Utils.readFile(log))!.split(/\r?\n/).filter((l) => l);
 
     it('logs the merge steps to the log file and ux', async () => {
       const ux = { log: $$.SANDBOX.stub() };
@@ -173,7 +173,7 @@ describe('Xml-Merge Tests', () => {
 
     it('resets an existing log file on each run', async () => {
       await Utils.writeFile(log, 'stale entry\n');
-      await xmlMerge.mergeXmlFiles(a, b, false, null, log);
+      await xmlMerge.mergeXmlFiles(a, b, false, null as unknown as Ux | undefined, log);
       expect(await logLines()).to.not.include('stale entry');
       expect(await logLines()).to.have.length(3);
     });
@@ -181,7 +181,7 @@ describe('Xml-Merge Tests', () => {
     it('does not touch the destination when the source does not exist', async () => {
       const before = await Utils.readFile(b);
       const missing = path.join(dir, 'missing.xml');
-      const result = await xmlMerge.mergeXmlFiles(missing, b, false, null, log);
+      const result = await xmlMerge.mergeXmlFiles(missing, b, false, null as unknown as Ux | undefined, log);
       expect(result).to.be.undefined;
       expect(await logLines()).to.deep.equal([`Source package does not exist: ${missing}`]);
       expect(await Utils.readFile(b)).to.equal(before);
@@ -189,7 +189,7 @@ describe('Xml-Merge Tests', () => {
 
     it('copies the source when the destination does not exist', async () => {
       const dest = path.join(dir, 'new.xml');
-      const result = await xmlMerge.mergeXmlFiles(a, dest, false, null, log);
+      const result = await xmlMerge.mergeXmlFiles(a, dest, false, null as unknown as Ux | undefined, log);
       expect(await logLines()).to.deep.equal([
         `Parsed source package: ${a}`,
         'Destination package does not exist - using source',
@@ -203,20 +203,20 @@ describe('Xml-Merge Tests', () => {
     it('does not write anything when comparing against a missing destination', async () => {
       const dest = path.join(dir, 'new.xml');
       const before = await Utils.readFile(a);
-      await xmlMerge.mergeXmlFiles(a, dest, true, null, log);
+      await xmlMerge.mergeXmlFiles(a, dest, true, null as unknown as Ux | undefined, log);
       expect(await logLines()).to.deep.equal([`Parsed source package: ${a}`, 'Destination package does not exist.']);
       expect(await Utils.pathExists(dest)).to.be.false;
       expect(await Utils.readFile(a)).to.equal(before);
     });
 
     it('logs the files written by a compare', async () => {
-      await xmlMerge.mergeXmlFiles(a, b, true, null, log);
+      await xmlMerge.mergeXmlFiles(a, b, true, null as unknown as Ux | undefined, log);
       expect((await logLines()).pop()).to.equal(`Packages written: ${a} & ${b}`);
     });
 
     it('logs (rather than throws) errors', async () => {
       await Utils.writeFile(a, '<Package><types><unclosed></Package>');
-      const result = await xmlMerge.mergeXmlFiles(a, b, false, null, log);
+      const result = await xmlMerge.mergeXmlFiles(a, b, false, null as unknown as Ux | undefined, log);
       expect(result).to.be.undefined;
       expect((await logLines()).length).to.be.greaterThan(0);
     });
@@ -225,7 +225,7 @@ describe('Xml-Merge Tests', () => {
       await xmlMerge.logMessage({ some: 'object' } as unknown as string, log);
       expect(await logLines()).to.deep.equal(['{"some":"object"}']);
       const ux = { log: $$.SANDBOX.stub() };
-      await xmlMerge.logMessage('no file', undefined as unknown as string, ux as unknown as Ux);
+      await xmlMerge.logMessage('no file', undefined, ux as unknown as Ux);
       expect(ux.log.calledOnceWithExactly('no file')).to.be.true;
       await xmlMerge.logMessage('both', log, ux as unknown as Ux);
       expect(ux.log.calledWith('both')).to.be.true;

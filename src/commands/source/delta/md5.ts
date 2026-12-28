@@ -75,7 +75,7 @@ export default class Md5 extends CommandBase {
       for (const del of deleted) {
         yield del;
         // Remove the delete entry from the deltas
-        this.deltas.delete(del.deltaFile as string);
+        this.deltas.delete(del.deltaFile);
       }
 
       // Update hash file?

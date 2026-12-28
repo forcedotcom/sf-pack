@@ -50,13 +50,13 @@ export declare class SfClient {
     updateByRecord(metaDataType: string, record: any, recordIdField?: string, apiKind?: ApiKind): Promise<RestResult>;
     updateByRecords(metaDataType: string, records: any[], recordIdField?: string, apiKind?: ApiKind): AsyncGenerator<RestResult, void, void>;
     postObjectMultipart(objectName: string, objectRecord: any, fileName: string, filePath: string): Promise<any>;
-    do(action: RestAction, metaDataType: string, records?: any[], recordIdField?: string, apiKind?: ApiKind, validStatusCodes?: number[]): AsyncGenerator<RestResult, void, void>;
-    doAction(action: RestAction, uri: string, data?: any, headers?: any, validStatusCodes?: number[], isFollowRedirects?: boolean): Promise<RestResult>;
-    doComposite(action: RestAction, record: any, validStatusCodes?: number[]): Promise<RestResult>;
+    do(action: RestAction, metaDataType: string, records?: any[] | null, recordIdField?: string, apiKind?: ApiKind, validStatusCodes?: number[]): AsyncGenerator<RestResult, void, void>;
+    doAction(action: RestAction | undefined, uri: string, data?: any, headers?: any, validStatusCodes?: number[], isFollowRedirects?: boolean): Promise<RestResult>;
+    doComposite(action: RestAction | undefined, record: any, validStatusCodes?: number[]): Promise<RestResult>;
     getMaxApiVersion(): Promise<string>;
     query(soql: string): Promise<RestResult>;
     getBaseUri(apiKind?: ApiKind): Promise<string>;
-    getUri(metaDataType?: string, id?: string, apiKind?: ApiKind): Promise<string>;
+    getUri(metaDataType?: string | null, id?: string | null, apiKind?: ApiKind): Promise<string>;
     private doInternal;
     private doInternalByIds;
     private doInternalById;

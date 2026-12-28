@@ -2,10 +2,10 @@ import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import { SfTasks } from '../../helpers/sf-tasks.js';
 import Utils from '../../helpers/utils.js';
-import { SfPermission, PermissionSet } from '../../helpers/sf-permission.js';
+import { SfPermission, PermissionSet, TabPermission } from '../../helpers/sf-permission.js';
 
 export default class Profile extends CommandBase {
-  public static defaultSourceFolder: string = null;
+  public static defaultSourceFolder: string | null = null;
   public static defaultPermissionsGlobs = [
     '**/profiles/*.profile-meta.xml',
     '**/permissionsets/*.permissionset-meta.xml',
@@ -44,7 +44,7 @@ export default class Profile extends CommandBase {
       ...CommandBase.flags,
   };
 
-  protected permissions: Map<string, PermissionSet>;
+  protected permissions!: Map<string, PermissionSet>;
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Profile);
@@ -70,7 +70,10 @@ export default class Profile extends CommandBase {
         }
         // Read all the CustomObject typenames PermissionSet from and add to the customObjects Set
         const permSet = PermissionSet.fromJson(filePath, json);
-        custObjs.push(...Array.from(permSet.getPermissionCollection(SfPermission.customObject).keys()));
+        if (!permSet) {
+          this.raiseError(`Unable to read permission file: ${filePath}`);
+        }
+        custObjs.push(...Array.from(permSet.getPermissionCollection(SfPermission.customObject)?.keys() ?? []));
 
         // Add to collection for update later
         sourceFilePaths.add(filePath);
@@ -87,12 +90,15 @@ export default class Profile extends CommandBase {
     for (const customObject of customObjects) {
       this.UX.log(`Gathering (${++counter}/${customObjects.size}) ${customObject} schema...`);
       try {
-        const objMeta = await SfTasks.describeObject(this.org, customObject);
+        const objMeta = await SfTasks.describeObject(this.requiredOrg, customObject);
+        if (!objMeta) {
+          throw new Error(`Unable to describe ${customObject}`);
+        }
         for (const field of objMeta.fields) {
           custFields.push(`${customObject}.${field.name}`);
         }
       } catch (ex) {
-        this.UX.log(`Error Gathering ${customObject} schema: ${ex.message as string}`);
+        this.UX.log(`Error Gathering ${customObject} schema: ${ex instanceof Error ? ex.message : String(ex)}`);
         notFoundInOrg.add(customObject);
       }
     }
@@ -114,7 +120,7 @@ export default class Profile extends CommandBase {
           continue;
         default: {
           const nameSet = new Set<string>();
-          for await (const metaData of SfTasks.listMetadata(this.org, permissionMetaDataType)) {
+          for await (const metaData of SfTasks.listMetadata(this.requiredOrg, permissionMetaDataType)) {
             if (!metaData.fullName) {
               this.UX.log(`Error No fullName field on type ${permissionMetaDataType}`);
               continue;
@@ -135,6 +141,9 @@ export default class Profile extends CommandBase {
       this.UX.log(`Verifying (${++counter}/${sourceFilePaths.size}) ${sourceFilePath} schema...`);
       const json = await Utils.readObjectFromXmlFile(sourceFilePath);
       const permSet = PermissionSet.fromJson(sourceFilePath, json);
+      if (!permSet) {
+        this.raiseError(`Unable to read permission file: ${sourceFilePath}`);
+      }
 
       for (const metadataName of SfPermission.defaultPermissionMetaTypes) {
         const permCollection = permSet.getPermissionCollection(metadataName);
@@ -155,7 +164,7 @@ export default class Profile extends CommandBase {
           case SfPermission.customTab:
             if (permSet.tabVisibilities) {
               for (const [tabName, tabPerm] of permCollection) {
-                if (tabPerm['isStandard']) {
+                if ((tabPerm as TabPermission).isStandard) {
                   // Standard Tabs are not exposed via the Metadata API
                   permSetStandardTabs.push(tabName);
                   gotStandardTabs = true;
@@ -171,7 +180,7 @@ export default class Profile extends CommandBase {
         }
         for (const permSetExistingName of permSetExistingNames) {
           const orgTypeNames = orgMetaDataMap.get(metadataName);
-          if (!orgTypeNames.has(permSetExistingName)) {
+          if (!orgTypeNames?.has(permSetExistingName)) {
             if (!notFoundInOrg.has(permSetExistingName.split('.')[0])) {
               permSetErrors.push(`${permSetExistingName} NOT visible/found in Org.`);
             }
@@ -212,7 +221,7 @@ export default class Profile extends CommandBase {
     if (gotStandardTabs) {
       this.UX.log('(*) WARNING: Standard Tab permissions detected.');
       this.UX.log('Salesforce does not expose Standard Tabs via the Metadata API.');
-      this.UX.log(`Compatibility with '${this.orgAlias}' can only be ensured if these permissions are removed.`);
+      this.UX.log(`Compatibility with '${this.orgAlias as string}' can only be ensured if these permissions are removed.`);
     }
     return;
   }

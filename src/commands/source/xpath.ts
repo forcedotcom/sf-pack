@@ -24,6 +24,9 @@ export default class XPath extends CommandBase {
     const { flags } = await this.parse(XPath);
     // Read/Write the options file if it does not exist already
     const options = await OptionsFactory.get(XPathOptions, flags.options as string?? XPath.defaultOptionsFileName);
+    if (!options) {
+      this.raiseError('Unable to load XPath options.');
+    }
 
     for (const [sourceFolder, rules] of options.rules) {
       if (!sourceFolder) {
@@ -37,18 +40,20 @@ export default class XPath extends CommandBase {
         }
         const xPaths: string[] = [];
         for (const rule of rules) {
-          xPaths.push(rule.xPath);
+          if (rule.xPath) {
+            xPaths.push(rule.xPath);
+          }
         }
-        for (const [xPath, values] of Utils.selectXPath(xml, xPaths)) {
+        for (const [xPath, values] of Utils.selectXPath(xml, xPaths) ?? []) {
           for (const rule of rules) {
             if (rule.xPath === xPath) {
-              for (const ruleValue of rule.values) {
-                for (const xmlValue of values) {
+              for (const ruleValue of rule.values ?? []) {
+                for (const xmlValue of values ?? []) {
                   if (ruleValue.trim() === xmlValue.trim()) {
                     // Set the proper exit code to indicate violation/failure
                     this.gotError = true;
 
-                    this.UX.log(`${rule.name} - Violation!`);
+                    this.UX.log(`${rule.name as string} - Violation!`);
                     this.UX.log(`\txpath: ${xPath}`);
                     this.UX.log(`\tvalue: ${xmlValue}`);
                   }

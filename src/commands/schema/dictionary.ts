@@ -48,12 +48,16 @@ export default class Dictionary extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected options: SchemaOptions;
+  protected options!: SchemaOptions;
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Dictionary);
     // Read/Write the options file if it does not exist already
-    this.options = await OptionsFactory.get(SchemaOptions, flags.options as string);
+    const options = await OptionsFactory.get(SchemaOptions, flags.options as string);
+    if (!options) {
+      this.raiseError('Unable to read options file.');
+    }
+    this.options = options;
 
     if (flags.tmpFile) {
       this.UX.log(`Writing Xlsx file from tmp file ${flags.tmpFile}...`);
@@ -61,7 +65,7 @@ export default class Dictionary extends CommandBase {
       return;
     }
 
-    const schemaTmpFile = `schema-${this.orgAlias}.tmp`;
+    const schemaTmpFile = `schema-${this.orgAlias as string}.tmp`;
 
     const sortedTypeNames = await this.getSortedTypeNames(flags.namespaces as string);
     // sortedTypeNames = ['Account', 'Case', 'Lead'];
@@ -81,16 +85,19 @@ export default class Dictionary extends CommandBase {
       this.UX.log(`Gathering (${++counter}/${sortedTypeNames.length}) ${metaDataType} schema...`);
       try {
         // const schema: DescribeSObjectResult = await SfTasks.describeObject(this.org, metaDataType);
-        let schema: DescribeSObjectResult = null;
+        let schema: DescribeSObjectResult | null = null;
         try{
-          schema = await SfTasks.describeObject(this.org, metaDataType);
+          schema = await SfTasks.describeObject(this.requiredOrg, metaDataType);
         } catch (err) {
           if (!schemas.has(metaDataType)) {
             schemas.add(metaDataType);
-            fileStream.write(`*${this.options.outputDefMap.keys().next().value}${Constants.EOL}`);
-            fileStream.write(`${JSON.stringify([metaDataType, `ERROR: ${err.message}`])}${Constants.EOL}`);
+            fileStream.write(`*${this.options.outputDefMap.keys().next().value as string}${Constants.EOL}`);
+            fileStream.write(`${JSON.stringify([metaDataType, `ERROR: ${err instanceof Error ? err.message : String(err)}`])}${Constants.EOL}`);
           }
           continue;
+        }
+        if (!schema) {
+          throw new Error(`Unable to describe ${metaDataType}`);
         }
         // Avoid duplicates (Account)
         if (schemas.has(schema.name)) {
@@ -102,14 +109,14 @@ export default class Dictionary extends CommandBase {
             continue;
           }
           fileStream.write(`*${name}${Constants.EOL}`);
-          const collection: any[] = schema[name];
+          const collection = (schema as unknown as Record<string, any[] | undefined>)[name];
           if (!collection) {
             continue;
           }
 
           let nameFieldIndex = null;
           // First try and find a Name field
-          const outputDefs = this.options.outputDefMap.get(name);
+          const outputDefs = this.options.outputDefMap.get(name) ?? [];
           for (let index = 0; index < outputDefs.length; index++) {
             const outputDef = outputDefs[index];
             if (outputDef.includes(`|${SchemaUtils.CONTEXT_FIELD_NAME}`)) {
@@ -120,7 +127,7 @@ export default class Dictionary extends CommandBase {
 
           const dynamicCode = this.options.getDynamicCode(name);
           const schemaRows = new Map<string, any[]>();
-          for await (const row of SchemaUtils.getDynamicSchemaData(schema, dynamicCode, collection)) {
+          for (const row of SchemaUtils.getDynamicSchemaData(schema, dynamicCode, collection)) {
             if (row.length !== 0) {
               schemaRows.set(row[nameFieldIndex ?? 0] as string, row as any[]);
             }
@@ -129,8 +136,7 @@ export default class Dictionary extends CommandBase {
           // Query for Entity & Field Definition
           const entityDefinitionFields = this.options.getEntityDefinitionFields(name);
           const fieldDefinitionMap = await this.entityDefinitionValues(metaDataType, entityDefinitionFields);
-          for (const fieldName of schemaRows.keys()) {
-            const row = schemaRows.get(fieldName);
+          for (const [fieldName, row] of schemaRows) {
             const fieldDefinitionRecord = fieldDefinitionMap.get(fieldName);
             if (fieldDefinitionRecord != null && outputDefs) {
               for (let index = 0; index < outputDefs.length; index++) {
@@ -148,7 +154,7 @@ export default class Dictionary extends CommandBase {
         schemas.add(schema.name);
       } catch (err) {
         // Handle errors gracefully
-        this.UX.log(`FAILED ${metaDataType}: ${err.message as string}.`);
+        this.UX.log(`FAILED ${metaDataType}: ${err instanceof Error ? err.message : String(err)}.`);
       }
     }
     if (this.options.includeValidationRules) {
@@ -160,13 +166,16 @@ export default class Dictionary extends CommandBase {
 
       // fileStream.write(`${JSON.stringify(headerRow)}${Constants.EOL}`);
 
-      const vrs = await SfQuery.getValidationRules(this.org, true);
+      const vrs = await SfQuery.getValidationRules(this.requiredOrg, true);
+      if (!vrs) {
+        this.raiseError('Unable to retrieve the ValidationRules.');
+      }
       let vrIndex = 1;
       for (const vr of vrs) {
         this.UX.log(`Gathering (${vrIndex++}/${vrs.length}) ValidationRules...`);
         const vrRow: string[] = [];
         for (const header of headerRow) {
-          vrRow.push(vr[defMap.get(header)] as string);
+          vrRow.push(vr[defMap.get(header) as keyof typeof vr] as string);
         }
         fileStream.write(`${JSON.stringify(vrRow)}${Constants.EOL}`);
       }
@@ -191,17 +200,20 @@ export default class Dictionary extends CommandBase {
 
   private async writeDictionary(schemaTmpFile: string, reportPathFlag: string): Promise<void> {
     const workbookMap = new Map<string, string[][]>();
-    const reportPath = path.resolve(reportPathFlag || Dictionary.defaultReportPath).replace(/\{ORG\}/, this.orgAlias);
+    const reportPath = path.resolve(reportPathFlag || Dictionary.defaultReportPath).replace(/\{ORG\}/, this.orgAlias ?? '');
 
     const invalidLines: string[] = [];
     this.UX.log('Preparing Data Dictionary');
     try {
-      let sheetName: string = null;
-      let sheet: string[][] = null;
+      let sheetName: string | null = null;
+      let sheet: string[][] | undefined;
       for await (const line of Utils.readFileLines(schemaTmpFile)) {
         if (line.startsWith('*')) {
           sheetName = line.substring(1);
           const headers = this.options.getDefinitionHeaders(sheetName);
+          if (!headers) {
+            this.raiseError(`No definition headers found for sheet: ${sheetName}`);
+          }
           sheet = workbookMap.get(sheetName);
           if (!sheet) {
             sheet = [[...headers]];
@@ -213,16 +225,19 @@ export default class Dictionary extends CommandBase {
           invalidLines.push(line);
           continue;
         }
+        if (!sheet) {
+          this.raiseError('Data Dictionary line found before a sheet name.');
+        }
         sheet.push(JSON.parse(line) as string[]);
       }
     } catch (err) {
-      this.UX.log('Error Preparing Data Dictionary: ' + JSON.stringify(err.message));
+      this.UX.log('Error Preparing Data Dictionary: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       throw err;
     }
 
     if (invalidLines.length > 0) {
       this.UX.warn('Dictionary lines exceed max length for Excel: ');
-      for await (const line of invalidLines) {
+      for (const line of invalidLines) {
         this.UX.warn(line);
       }
     }
@@ -231,12 +246,12 @@ export default class Dictionary extends CommandBase {
     try {
       Office.writeXlxsWorkbook(workbookMap, reportPath);
     } catch (err) {
-      this.UX.log('Error Writing Data Dictionary: ' + JSON.stringify(err.message));
+      this.UX.log('Error Writing Data Dictionary: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       throw err;
     }
   }
   private async getSortedTypeNames(includedNamespaces: string): Promise<string[]> {
-    let typeNames: Set<string> = null;
+    let typeNames: Set<string>;
     if (this.options.includeCustomObjectNames && this.options.includeCustomObjectNames.length > 0) {
       this.UX.log('Gathering CustomObject names from options');
       typeNames = new Set<string>(this.options.includeCustomObjectNames);
@@ -244,10 +259,14 @@ export default class Dictionary extends CommandBase {
       // Are we including namespaces?
       const namespaces = includedNamespaces ? new Set<string>(includedNamespaces.split(',')) : null;
 
-      this.UX.log(`Gathering CustomObject names from Org: ${this.orgAlias}(${this.org.getOrgId()})`);
-      const objectMap = await SfTasks.listMetadatas(this.org, ['CustomObject'], null, namespaces);
+      this.UX.log(`Gathering CustomObject names from Org: ${this.orgAlias as string}(${this.requiredOrg.getOrgId()})`);
+      const objectMap = await SfTasks.listMetadatas(this.requiredOrg, ['CustomObject'], null, namespaces);
       typeNames = new Set<string>();
-      for (const typeName of objectMap.get('CustomObject')) {
+      const customObjects = objectMap?.get('CustomObject');
+      if (!customObjects) {
+        this.raiseError('Unable to list the CustomObject metadata.');
+      }
+      for (const typeName of customObjects) {
         typeNames.add(typeName.fullName);
       }
     }
@@ -265,13 +284,13 @@ export default class Dictionary extends CommandBase {
     }
 
     let query = `SELECT DurableID FROM EntityDefinition WHERE QualifiedApiName='${sObjectName}'`;
-    let records = await SfQuery.queryOrg(this.org, query);
+    let records = await SfQuery.queryOrg(this.requiredOrg, query);
     const durableId: string = records[0].DurableId;
 
     query = `SELECT QualifiedApiName,${fieldNames.join(
       ','
     )} FROM FieldDefinition where EntityDefinition.DurableID='${durableId}' ORDER BY QualifiedApiName`;
-    records = await SfQuery.queryOrg(this.org, query);
+    records = await SfQuery.queryOrg(this.requiredOrg, query);
 
     for (const record of records) {
       valueMap.set(record.QualifiedApiName as string, record);

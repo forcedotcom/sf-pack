@@ -42,7 +42,10 @@ export default class Scaffold extends CommandBase {
   private schemas = new Map<string, DescribeSObjectResult>();
 
   
-  public static generateObjectApex(schema: DescribeSObjectResult, options: ScaffoldOptions): Map<string, string> {
+  public static generateObjectApex(
+    schema: DescribeSObjectResult | null,
+    options: ScaffoldOptions | null
+  ): Map<string, string> | undefined {
     if(schema && options) {
       const codeLines = new Map<string, string>();
       for (const field of schema.fields) {
@@ -123,7 +126,10 @@ export default class Scaffold extends CommandBase {
         `\t\t${schema.name} ${varName} = new ${schema.name}( `,
       ];
 
-      const codeLines = Scaffold.generateObjectApex(schema, options); 
+      const codeLines = Scaffold.generateObjectApex(schema, options);
+      if (!codeLines) {
+        this.raiseError('Unable to generate Apex field assignments.');
+      }
       const sortedKeys = Utils.sortArray(Array.from(codeLines.keys()));
       for (const key of sortedKeys) {
         let classLine = codeLines.get(key as string);
@@ -143,7 +149,7 @@ export default class Scaffold extends CommandBase {
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Scaffold);
-    let options: ScaffoldOptions;
+    let options: ScaffoldOptions | null;
     // Read/Write the options file if it does not exist already
     if (flags.options) {
       const optionsFilePath: string = flags.options;
@@ -169,11 +175,11 @@ export default class Scaffold extends CommandBase {
 
     this.UX.log('Reading ./sf-project.json file...');
     const project = await SfProject.default();
-    const defaultFolder: string = project.getDefaultDirectory();
+    const defaultFolder = project.getDefaultDirectory();
 
     this.UX.log('Generating Apex cls & cls-meta files...');
 
-    const rootPath = `./${defaultFolder}/main/default/classes/`;
+    const rootPath = `./${defaultFolder as string}/main/default/classes/`;
     await Utils.mkDirPath(rootPath);
 
     for (const [schemaName, schema] of this.schemas) {
@@ -195,9 +201,9 @@ export default class Scaffold extends CommandBase {
   }
   
   private async getSchema(sObjectType: string): Promise<DescribeSObjectResult> {
-    let schema = this.schemas.get(sObjectType);
+    let schema: DescribeSObjectResult | null | undefined = this.schemas.get(sObjectType);
     if (!schema) {
-      schema = await SfTasks.describeObject(this.org, sObjectType);
+      schema = await SfTasks.describeObject(this.requiredOrg, sObjectType);
       if (!schema) {
         this.raiseError('The returned schema is null.');
       }

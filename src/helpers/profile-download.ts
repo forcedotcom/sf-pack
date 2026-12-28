@@ -5,13 +5,13 @@ import { SfQuery } from './sf-query.js';
 import Constants from './constants.js';
 
 export class ObjPermissionStructure {
-  public SObjectType: string;
-  public PermissionsRead: boolean;
-  public PermissionsCreate: boolean;
-  public PermissionsEdit: boolean;
-  public PermissionsDelete: boolean;
-  public PermissionsViewAllRecords: boolean;
-  public PermissionsModifyAllRecords: boolean;
+  public SObjectType!: string;
+  public PermissionsRead!: boolean;
+  public PermissionsCreate!: boolean;
+  public PermissionsEdit!: boolean;
+  public PermissionsDelete!: boolean;
+  public PermissionsViewAllRecords!: boolean;
+  public PermissionsModifyAllRecords!: boolean;
 
   public constructor(init?: Partial<ObjPermissionStructure>) {
     Object.assign(this, init);
@@ -19,9 +19,9 @@ export class ObjPermissionStructure {
 }
 
 export class FieldPermissionStructure {
-  public Field: string;
-  public PermissionsRead: boolean;
-  public PermissionsEdit: boolean;
+  public Field!: string;
+  public PermissionsRead!: boolean;
+  public PermissionsEdit!: boolean;
 
   public constructor(init?: Partial<FieldPermissionStructure>) {
     Object.assign(this, init);
@@ -29,8 +29,8 @@ export class FieldPermissionStructure {
 }
 
 export class Sobject {
-  public Name: string;
-  public Id: string;
+  public Name!: string;
+  public Id!: string;
 }
 
 export class ProfileDownload {
@@ -100,7 +100,7 @@ export class ProfileDownload {
     // Delete empty arrays
     for (const objKey in profileMetadata) {
       if (Array.isArray(profileMetadata[objKey])) {
-        if (!nonArrayKeys.includes(objKey) && profileMetadata[objKey] && profileMetadata[objKey].length === 0) {
+        if (!nonArrayKeys.includes(objKey) && profileMetadata[objKey].length === 0) {
           delete profileMetadata[objKey];
         }
       }
@@ -195,7 +195,6 @@ export class ProfileDownload {
       return null;
     }
     const data = await ProfileDownload.org.getConnection().metadata.read('Profile', profileName);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return Array.isArray(data) ? data[0] : data;
   }
 

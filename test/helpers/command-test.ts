@@ -91,7 +91,7 @@ export async function runCommand(
   restorePrevious($$.SANDBOX);
   const uxStubs = stubUx($$.SANDBOX);
   const cmdStubs = stubSfCommandUx($$.SANDBOX);
-  activeStubs.set($$.SANDBOX, [...Object.values(uxStubs), ...Object.values(cmdStubs)] as unknown as AnyStub[]);
+  activeStubs.set($$.SANDBOX, [...Object.values(uxStubs), ...Object.values(cmdStubs)]);
 
   const args = [...argv];
   if (mockOrg && !args.some((a) => orgFlags.includes(a) || a.startsWith('--target-org='))) {

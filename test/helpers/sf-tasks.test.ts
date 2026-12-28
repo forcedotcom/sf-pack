@@ -111,19 +111,19 @@ describe('Sf Tasks Tests', () => {
 
   describe('describeMetadata Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.describeMetadata(null)).to.be.null;
+      expect(await SfTasks.describeMetadata(null as unknown as Org)).to.be.null;
     });
 
     it('Can describeMetadata', async () => {
       mockOrg.stubMetadata('describe', { metadataObjects: [{ xmlName: 'ApexClass' }, { xmlName: 'Profile' }] });
       const results = await SfTasks.describeMetadata(org);
-      expect(results.map((r) => r.xmlName)).to.deep.equal(['ApexClass', 'Profile']);
+      expect(results!.map((r) => r.xmlName)).to.deep.equal(['ApexClass', 'Profile']);
     });
 
     it('Can describeMetadata with a single metadata object (not an array)', async () => {
       mockOrg.stubMetadata('describe', { metadataObjects: { xmlName: 'ApexClass' } });
       const results = await SfTasks.describeMetadata(org);
-      expect(results.map((r) => r.xmlName)).to.deep.equal(['ApexClass']);
+      expect(results!.map((r) => r.xmlName)).to.deep.equal(['ApexClass']);
     });
 
     it('Returns empty array when there are no metadata objects', async () => {
@@ -135,7 +135,7 @@ describe('Sf Tasks Tests', () => {
   describe('listMetadata Tests', () => {
     it('Can Handle Null', async () => {
       const results = [];
-      for await (const result of SfTasks.listMetadata(null, null)) {
+      for await (const result of SfTasks.listMetadata(null as unknown as Org, null as unknown as string)) {
         results.push(result);
       }
       expect(results.length).to.equal(0);
@@ -179,8 +179,8 @@ describe('Sf Tasks Tests', () => {
 
   describe('listMetadatas Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.listMetadatas(null, null)).to.be.null;
-      expect(await SfTasks.listMetadatas(null, new Set<string>())).to.be.null;
+      expect(await SfTasks.listMetadatas(null as unknown as Org, null as unknown as Iterable<string>)).to.be.null;
+      expect(await SfTasks.listMetadatas(null as unknown as Org, new Set<string>())).to.be.null;
     });
 
     it('Can listMetadatas', async () => {
@@ -188,41 +188,41 @@ describe('Sf Tasks Tests', () => {
         Promise.resolve([{ fullName: `${query.type as string}1` }, { fullName: `${query.type as string}2` }] as any)
       );
       const results = await SfTasks.listMetadatas(org, new Set<string>(['CustomObject', 'ApexClass']));
-      expect([...results.keys()]).to.deep.equal(['CustomObject', 'ApexClass']);
-      expect(results.get('CustomObject').map((r) => r.fullName)).to.deep.equal(['CustomObject1', 'CustomObject2']);
-      expect(results.get('ApexClass')).to.have.length(2);
+      expect([...results!.keys()]).to.deep.equal(['CustomObject', 'ApexClass']);
+      expect(results!.get('CustomObject')!.map((r) => r.fullName)).to.deep.equal(['CustomObject1', 'CustomObject2']);
+      expect(results!.get('ApexClass')).to.have.length(2);
     });
   });
 
   describe('describeObject Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.describeObject(null, null)).to.be.null;
-      expect(await SfTasks.describeObject(null, '')).to.be.null;
+      expect(await SfTasks.describeObject(null as unknown as Org, null as unknown as string)).to.be.null;
+      expect(await SfTasks.describeObject(null as unknown as Org, '')).to.be.null;
     });
 
     it('Can describeObject', async () => {
       // MockOrg does not answer Connection.describe requests, so stub it on the connection
       const stub = $$.SANDBOX.stub(org.getConnection(), 'describe').resolves({ name: 'Contact' } as unknown as DescribeSObjectResult);
       const results = await SfTasks.describeObject(org, 'Contact');
-      expect(results.name).to.equal('Contact');
+      expect(results!.name).to.equal('Contact');
       expect(stub.calledOnceWith('Contact')).to.be.true;
     });
   });
 
   describe('enqueueApexTests Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.enqueueApexTests(null)).to.be.null;
+      expect(await SfTasks.enqueueApexTests(null as unknown as Org)).to.be.null;
     });
 
     it('Can enqueueApexTests for All', async () => {
       mockOrg.onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, '"707000000000001"', JSON_TYPE);
       const results = await SfTasks.enqueueApexTests(org, []);
-      expect(results.isError).to.be.false;
-      expect(results.id).to.equal('707000000000001');
+      expect(results!.isError).to.be.false;
+      expect(results!.id).to.equal('707000000000001');
 
       const call = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
-      expect(call.url).to.equal(`${mockOrg.baseUrl}/tooling/runTestsAsynchronous/`);
-      expect(call.data).to.deep.equal({
+      expect(call!.url).to.equal(`${mockOrg.baseUrl}/tooling/runTestsAsynchronous/`);
+      expect(call!.data).to.deep.equal({
         classids: null,
         maxFailedTests: -1,
         testLevel: 'RunLocalTests',
@@ -233,9 +233,9 @@ describe('Sf Tasks Tests', () => {
     it('Can enqueueApexTests for specific classes and skip coverage', async () => {
       mockOrg.onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, '"707000000000002"', JSON_TYPE);
       const results = await SfTasks.enqueueApexTests(org, [{ id: '01p1' }, { id: '01p2' }] as SfEntity[], true);
-      expect(results.id).to.equal('707000000000002');
+      expect(results!.id).to.equal('707000000000002');
       const call = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
-      expect(call.data).to.deep.equal({
+      expect(call!.data).to.deep.equal({
         classids: '01p1,01p2',
         maxFailedTests: -1,
         testLevel: 'RunSpecifiedTests',
@@ -246,8 +246,8 @@ describe('Sf Tasks Tests', () => {
     it('Reports errors from enqueueApexTests', async () => {
       mockOrg.onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, { message: 'limit' }, { code: 500 });
       const results = await SfTasks.enqueueApexTests(org, []);
-      expect(results.isError).to.be.true;
-      expect(results.code).to.equal(500);
+      expect(results!.isError).to.be.true;
+      expect(results!.code).to.equal(500);
     });
 
     it('Can enqueueApexTests and wait', async () => {
@@ -271,11 +271,11 @@ describe('Sf Tasks Tests', () => {
 
       const testClasses = await SfQuery.getApexTestClasses(org);
       expect(testClasses).to.have.length(1);
-      const results = await SfTasks.enqueueApexTests(org, testClasses.slice(0, 1));
-      expect(results.id).to.equal('707000000000003');
+      const results = await SfTasks.enqueueApexTests(org, testClasses!.slice(0, 1));
+      expect(results!.id).to.equal('707000000000003');
 
       const counts: number[] = [];
-      for await (const recordCount of SfQuery.waitForApexTests(org, results.id, 600)) {
+      for await (const recordCount of SfQuery.waitForApexTests(org, results!.id!, 600)) {
         counts.push(recordCount);
         if (recordCount === 0) {
           break;
@@ -288,20 +288,20 @@ describe('Sf Tasks Tests', () => {
 
   describe('getOrgInfo Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.getOrgInfo(null)).to.be.null;
+      expect(await SfTasks.getOrgInfo(null as unknown as Org)).to.be.null;
     });
 
     it('Can getOrgInfo', async () => {
       const results = await SfTasks.getOrgInfo(org);
-      expect(results.username).to.equal(mockOrg.testData.username);
-      expect(results.instanceUrl).to.equal(mockOrg.instanceUrl);
-      expect(results.accessToken).to.be.a('string').that.is.not.empty;
+      expect(results!.username).to.equal(mockOrg.testData.username);
+      expect(results!.instanceUrl).to.equal(mockOrg.instanceUrl);
+      expect(results!.accessToken).to.be.a('string').that.is.not.empty;
     });
   });
 
   describe('getTypesForPackage Tests', () => {
     it('Can Handle Null', async () => {
-      for await (const results of SfTasks.getTypesForPackage(null, null)) {
+      for await (const results of SfTasks.getTypesForPackage(null as unknown as Org, null as unknown as Set<any>)) {
         expect(results).to.be.null;
         expect.fail();
       }
@@ -392,7 +392,7 @@ describe('Sf Tasks Tests', () => {
 
   describe('getSourceTrackingStatus Tests', () => {
     it('Can Handle Null', () => {
-      expect(SfTasks.getMapFromSourceTrackingStatus(null)).to.be.null;
+      expect(SfTasks.getMapFromSourceTrackingStatus(null as unknown as any[])).to.be.null;
     });
     it('Can Get Map', function () {
       const statuses = [
@@ -484,13 +484,13 @@ describe('Sf Tasks Tests', () => {
 
   describe('Org Connection Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.getConnection(null)).to.be.null;
+      expect(await SfTasks.getConnection(null as unknown as string)).to.be.null;
     });
 
     it('Can connectToOrg', async () => {
       const results = await SfTasks.getConnection(mockOrg.testData.username);
       expect(results).to.not.be.null;
-      expect(results.getUsername()).to.equal(mockOrg.testData.username);
+      expect(results!.getUsername()).to.equal(mockOrg.testData.username);
     });
   });
 
@@ -505,14 +505,14 @@ describe('Sf Tasks Tests', () => {
     };
 
     it('Can Handle Null', async () => {
-      expect(await SfTasks.getBulkJobStatus(null, null)).to.be.null;
+      expect(await SfTasks.getBulkJobStatus(null as unknown as Org, null as unknown as SfJobInfo)).to.be.null;
 
-      for await (const results of SfTasks.waitForJob(null, null)) {
+      for await (const results of SfTasks.waitForJob(null as unknown as Org, null as unknown as SfJobInfo)) {
         expect(results).to.be.null;
       }
 
       const jobInfo = new SfJobInfo();
-      for await (const results of SfTasks.waitForJob(null, jobInfo)) {
+      for await (const results of SfTasks.waitForJob(null as unknown as Org, jobInfo)) {
         expect(results).to.be.null;
       }
     });
@@ -524,20 +524,20 @@ describe('Sf Tasks Tests', () => {
       jobInfo.statusCount = 2;
       const status = await SfTasks.getBulkJobStatus(org, jobInfo);
       expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/jobs/query/${jobId}`);
-      expect(status.id).to.equal(jobId);
-      expect(status.batchId).to.equal('batch1');
-      expect(status.jobKind).to.equal(ApiKind.BULK_QUERY);
-      expect(status.createdDate).to.equal('2024-01-01');
-      expect(status.state).to.equal('Completed');
-      expect(status.isDone()).to.be.true;
-      expect(status.statusCount).to.equal(3);
+      expect(status!.id).to.equal(jobId);
+      expect(status!.batchId).to.equal('batch1');
+      expect(status!.jobKind).to.equal(ApiKind.BULK_QUERY);
+      expect(status!.createdDate).to.equal('2024-01-01');
+      expect(status!.state).to.equal('Completed');
+      expect(status!.isDone()).to.be.true;
+      expect(status!.statusCount).to.equal(3);
     });
 
     it('getBulkJobStatus treats a REST error as Failed', async () => {
       mockOrg.onRest(RestAction.GET, /jobs\/query\//, { message: 'nope' }, { code: 404 });
       const status = await SfTasks.getBulkJobStatus(org, newJob());
-      expect(status.state).to.equal('Failed');
-      expect(status.isDone()).to.be.true;
+      expect(status!.state).to.equal('Failed');
+      expect(status!.isDone()).to.be.true;
     });
 
     it('Can waitForJob until JobComplete', async () => {
@@ -618,12 +618,12 @@ describe('Sf Tasks Tests', () => {
       const before = Date.now();
       const failed = SfJobInfo.fromRestResult(Object.assign(new RestResult(), { isError: true }));
       const queued = SfJobInfo.fromRestResult(Object.assign(new RestResult(), { isError: false, body: '707000000000001' }));
-      expect(failed.state).to.equal('Failed');
-      expect(queued.state).to.equal('Queued');
-      expect(queued.id).to.equal('707000000000001');
+      expect(failed!.state).to.equal('Failed');
+      expect(queued!.state).to.equal('Queued');
+      expect(queued!.id).to.equal('707000000000001');
       for (const info of [failed, queued]) {
-        expect(info.createdDate).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-        expect(Date.parse(info.createdDate)).to.be.within(before, Date.now());
+        expect(info!.createdDate).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+        expect(Date.parse(info!.createdDate)).to.be.within(before, Date.now());
       }
     });
 
@@ -641,16 +641,16 @@ describe('Sf Tasks Tests', () => {
 
   describe('executeAnonymousBlock Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.executeAnonymousBlock(null, null)).to.be.null;
+      expect(await SfTasks.executeAnonymousBlock(null as unknown as Org, null as unknown as string)).to.be.null;
     });
 
     it('Can executeAnonymousBlock', async () => {
       mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, { compiled: true, success: true });
       const apex = `System.debug('executeAnonymousBlock Test Line 1');System.debug('executeAnonymousBlock Test Line 2');`;
       const results = await SfTasks.executeAnonymousBlock(org, apex);
-      expect(results.isError).to.be.false;
-      expect(results.body.compiled).to.be.true;
-      expect(results.body.success).to.be.true;
+      expect(results!.isError).to.be.false;
+      expect(results!.body.compiled).to.be.true;
+      expect(results!.body.success).to.be.true;
       expect(apiCalls()[0].url).to.equal(
         `${mockOrg.baseUrl}/tooling/executeAnonymous/?anonymousBody=${encodeURI(apex)}`
       );
@@ -663,28 +663,28 @@ describe('Sf Tasks Tests', () => {
         compileProblem: 'unexpected token',
       });
       const results = await SfTasks.executeAnonymousBlock(org, 'executeAnonymousBlock Test Line 1');
-      expect(results.isError).to.be.true;
-      expect(results.body.compiled).to.be.false;
-      expect(results.body.success).to.be.false;
+      expect(results!.isError).to.be.true;
+      expect(results!.body.compiled).to.be.false;
+      expect(results!.body.success).to.be.false;
     });
 
     it('Counts a runtime failure as an error', async () => {
       mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, { compiled: true, success: false });
       const results = await SfTasks.executeAnonymousBlock(org, 'throw new Exception();');
-      expect(results.isError).to.be.true;
+      expect(results!.isError).to.be.true;
     });
 
     it('Passes through HTTP errors', async () => {
       mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, { message: 'denied' }, { code: 403 });
       const results = await SfTasks.executeAnonymousBlock(org, 'System.debug(1);');
-      expect(results.isError).to.be.true;
-      expect(results.code).to.equal(403);
+      expect(results!.isError).to.be.true;
+      expect(results!.code).to.equal(403);
     });
   });
 
   describe('getOrgLimits Tests', () => {
     it('Can Handle Null', async () => {
-      expect(await SfTasks.getOrgLimits(null)).to.be.null;
+      expect(await SfTasks.getOrgLimits(null as unknown as Org)).to.be.null;
     });
 
     it('Can getOrgLimits', async () => {
@@ -692,9 +692,9 @@ describe('Sf Tasks Tests', () => {
         DailyApiRequests: { Max: 15_000, Remaining: 14_990 },
       });
       const results = await SfTasks.getOrgLimits(org);
-      expect(results.isError).to.be.false;
-      expect(results.body.DailyApiRequests.Max).to.equal(15_000);
-      expect(results.body.DailyApiRequests.Remaining).to.equal(14_990);
+      expect(results!.isError).to.be.false;
+      expect(results!.body.DailyApiRequests.Max).to.equal(15_000);
+      expect(results!.body.DailyApiRequests.Remaining).to.equal(14_990);
       expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/limits/`);
     });
   });

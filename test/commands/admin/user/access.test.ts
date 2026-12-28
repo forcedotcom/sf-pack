@@ -118,7 +118,7 @@ describe('App Access Tests', () => {
     expect(results.size).to.not.equal(0);
     for (const appLabel of results.keys()) {
       const accesses = results.get(appLabel);
-      for (const access of accesses) {
+      for (const access of accesses!) {
         expect(access.PermissionSetId).to.be.oneOf(['PermissionSet1', 'PermissionSet2']);
       }
     }

@@ -24,11 +24,11 @@ export default class Post extends FileBase {
     ...FileBase.flags,
   };
 
-  // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-  protected async doFileAction(recordRaw: object): Promise<RestResult> {
-    let result: RestResult = null;
-    const fileName: string = recordRaw[this.metadataInfo.Filename];
-    const filePath: string = recordRaw[this.metadataInfo.DataName];
+  protected async doFileAction(recordRaw: object): Promise<RestResult | null> {
+    let result: RestResult;
+    const raw = recordRaw as Record<string, string>;
+    const fileName: string = raw[this.metadataInfo.Filename];
+    const filePath: string = raw[this.metadataInfo.DataName];
     // const recordId = recordRaw[this.metadataInfo.Id] as string;
     // if (!recordId) {
     //   this.errors.push(`Record does not contain Id column: ${this.metadataInfo.Id}.`);
@@ -36,16 +36,15 @@ export default class Post extends FileBase {
     // }
     
     // const filePath = path.join(this.filesPath, recordId);
-    const record = this.columns ? this.sanitizeRecord(recordRaw, this.columns) : recordRaw;
+    const record = this.sanitizeRecord(recordRaw, this.columns);
 
     if (!filePath) {
       this.errors.push(`No file path found for record: ${JSON.stringify(record)}.`);
-      return result;
+      return null;
     }
 
     if (!(await Utils.pathExists(filePath))) {
       this.raiseError(`Path does not exists: ${filePath}.`);
-      return;
     }
     const stats = await Utils.getPathStat(filePath);
 
@@ -66,10 +65,10 @@ export default class Post extends FileBase {
       result = new RestResult();
       result.code = 0;
       result.isError = true;
-      result.body = `Exception: ${err.message as string}`;
+      result.body = `Exception: ${err instanceof Error ? err.message : String(err)}`;
     }
     if (result.isError) {
-      const errorMessage = `Error uploading: (${this.counter}) ${filePath} (${result.code}) => ${result.body as string}}`;
+      const errorMessage = `Error uploading: (${this.counter}) ${filePath} (${result.code as number}) => ${result.body as string}}`;
       this.errors.push(errorMessage);
       this.debug(errorMessage);
     }
@@ -84,7 +83,7 @@ export default class Post extends FileBase {
     const base64Body = await Utils.readFile(filePath, Utils.ReadFileBase64EncodingOption);
     objectRecord[this.metadataInfo.DataName] = base64Body;
 
-    const saveResults: SaveResult[] = await this.org
+    const saveResults: SaveResult[] = await this.requiredOrg
       .getConnection()
       .sobject(objectName)
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
@@ -104,9 +103,10 @@ export default class Post extends FileBase {
     }
   }
 
-  protected sanitizeRecord(raw: object, columns: string[] = []): any {
+  protected sanitizeRecord(rawRecord: object, columns: string[] | null): any {
+    const raw = rawRecord as Record<string, unknown>;
     if (columns) {
-      const newRaw = {};
+      const newRaw: Record<string, unknown> = {};
       for (const column of columns) {
         if (column in raw) {
           newRaw[column] = raw[column];
@@ -116,21 +116,13 @@ export default class Post extends FileBase {
           );
         }
       }
-      const keys: string[] = Object.keys(raw);
-      for (const key of keys) {
-        if (columns.includes(key)) {
-          continue;
-        }
-        delete raw[key];
-      }
-    } else {
-      for (const key of ['Id', 'FileType']) {
-        if (key in raw) {
-          delete raw[key];
-        }
-      }
+      return newRaw;
     }
-    return raw;
+    const copy: Record<string, unknown> = { ...raw };
+    for (const key of ['Id', 'FileType']) {
+      delete copy[key];
+    }
+    return copy;
   }
 
 }

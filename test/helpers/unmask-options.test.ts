@@ -71,13 +71,13 @@ describe('UnmaskOptions Tests', () => {
     await OptionsFactory.set(options, optionsPath);
 
     const loaded = await OptionsFactory.get(UnmaskOptions, optionsPath);
-    expect(loaded.userQuery).to.equal('SELECT Id FROM User LIMIT 1');
-    expect(Array.from(loaded.sandboxes.entries())).to.deep.equal([['UAT', ['u@a.t']]]);
+    expect(loaded!.userQuery).to.equal('SELECT Id FROM User LIMIT 1');
+    expect(Array.from(loaded!.sandboxes.entries())).to.deep.equal([['UAT', ['u@a.t']]]);
   });
 
   it('writes defaults to a new options file', async () => {
     const loaded = await OptionsFactory.get(UnmaskOptions, optionsPath);
-    expect(loaded.sandboxes.size).to.equal(3);
+    expect(loaded!.sandboxes.size).to.equal(3);
     const saved = JSON.parse(await fs.readFile(optionsPath, 'utf8'));
     expect(saved.sandboxes).to.have.length(3);
   });

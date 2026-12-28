@@ -1,9 +1,8 @@
-/* eslint-disable no-console */
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import Utils, { RestAction, RestResult } from '../../src/helpers/utils.js';
+import Utils, { RestAction, RestResult, HttpResponse } from '../../src/helpers/utils.js';
 import Constants from '../../src/helpers/constants.js';
 import Setup from './setup.js';
 
@@ -65,7 +64,7 @@ describe('Utils Test', () => {
   testName = 'getFiles';
   describe(testName + ' Test', () => {
     it(testName + 'Can handle nulls', async () => {
-      for await (const file of Utils.getFiles(null)) {
+      for await (const file of Utils.getFiles(null as unknown as string)) {
         expect(file).to.be.null;
       }
     });
@@ -102,7 +101,7 @@ describe('Utils Test', () => {
   testName = 'getFolders';
   describe(testName + ' Test', () => {
     it(testName + 'Can handle nulls', async () => {
-      for await (const file of Utils.getFolders(null)) {
+      for await (const file of Utils.getFolders(null as unknown as string)) {
         expect(file).to.be.null;
       }
     });
@@ -163,13 +162,13 @@ describe('Utils Test', () => {
       }
     });
     it(testName + ' can handle Nulls', async () => {
-      const fileLines = await Utils.readFile(null);
+      const fileLines = await Utils.readFile(null as unknown as string);
       expect(fileLines).to.be.null;
     });
     it(testName + ' can read file', async () => {
       const fileLines = await Utils.readFile(testFilePathTest);
       expect(fileLines).to.not.be.null;
-      expect(fileLines.length).greaterThan(0);
+      expect(fileLines!.length).greaterThan(0);
     });
     it(testName + ' can Handle Missing Files', async () => {
       const fileLines = await Utils.readFile(bogusPath);
@@ -180,7 +179,7 @@ describe('Utils Test', () => {
   testName = 'pathExists';
   describe(testName + ' Test', () => {
     it(testName + ' can handle null', async () => {
-      expect(await Utils.pathExists(null)).to.be.false;
+      expect(await Utils.pathExists(null as unknown as string)).to.be.false;
     });
     it(testName + ' can find file', async () => {
       expect(await Utils.pathExists(testFilePath));
@@ -196,7 +195,7 @@ describe('Utils Test', () => {
       try {
         await fs.open(bogusPath, 'r');
         expect.fail('Should not see this.');
-      } catch (err) {
+      } catch {
         expect(Utils.isENOENT(null)).false;
       }
     });
@@ -212,7 +211,7 @@ describe('Utils Test', () => {
 
   testName = 'copyFile';
   describe(testName + ' Test', () => {
-    let destination: string = null;
+    let destination: string = null as unknown as string;
     beforeEach(async () => {
       destination = path.join(Setup.destinationRoot, path.basename(testFilePath));
       if (destination && (await Utils.pathExists(destination))) {
@@ -220,7 +219,7 @@ describe('Utils Test', () => {
       }
     });
     it(testName + ' can handle null', async () => {
-      await Utils.copyFile(null, null);
+      await Utils.copyFile(null as unknown as string, null as unknown as string);
       const isSuccess = await Utils.pathExists(destination);
       expect(isSuccess).false;
     });
@@ -238,7 +237,7 @@ describe('Utils Test', () => {
 
   describe('getPathStat Test', () => {
     it('Can can handle null', async () => {
-      expect(await Utils.getPathStat(null)).null;
+      expect(await Utils.getPathStat(null as unknown as string)).null;
     });
     it('Can Handle Missing Path', async () => {
       expect(await Utils.getPathStat(bogusPath)).null;
@@ -257,7 +256,7 @@ describe('Utils Test', () => {
 
   describe('sortArray Test', () => {
     it('Can handle null', () => {
-      const sortedArray = Utils.sortArray(null);
+      const sortedArray = Utils.sortArray(null as unknown as any[]);
       expect(sortedArray).equal(null);
     });
     it('Can Handle Numbers', () => {
@@ -278,38 +277,38 @@ describe('Utils Test', () => {
     const xml = "<root><node index='0'>data0</node><node1 index='0'>data0</node1><node index='1'>data1</node></root>";
     const xpath = '//root/node/text()';
     it('Can handle nulls', () => {
-      expect(Utils.selectXPath(null, null)).to.be.undefined;
-      expect(Utils.selectXPath(xml, null)).to.be.undefined
-      expect(Utils.selectXPath(null, [])).to.be.undefined
+      expect(Utils.selectXPath(null as unknown as string, null as unknown as string[])).to.be.undefined;
+      expect(Utils.selectXPath(xml, null as unknown as string[])).to.be.undefined
+      expect(Utils.selectXPath(null as unknown as string, [])).to.be.undefined
       expect(Utils.selectXPath(xml, [])).to.be.undefined
       expect(Utils.selectXPath(xml, [xpath])).to.not.equal(null);
-      expect(Utils.selectXPath(xml, [null, xpath])).to.not.equal(null);
+      expect(Utils.selectXPath(xml, [null as unknown as string, xpath])).to.not.equal(null);
     });
     it('Can find nodes', () => {
       const xpath2 = "//node[@index='1']";
       const results = Utils.selectXPath(xml, [xpath2]);
-      expect(results.size).to.equal(1);
-      expect(results.get(xpath2).length).to.equal(1);
-      expect(results.get(xpath2)[0]).to.equal('<node index="1">data1</node>');
+      expect(results!.size).to.equal(1);
+      expect(results!.get(xpath2)!.length).to.equal(1);
+      expect(results!.get(xpath2)![0]).to.equal('<node index="1">data1</node>');
     });
     it('Can find node values', () => {
       const results = Utils.selectXPath(xml, [xpath]);
-      expect(results.size).to.equal(1);
-      expect(results.get(xpath).length).to.equal(2);
-      expect(results.get(xpath)[0]).to.equal('data0');
-      expect(results.get(xpath)[1]).to.equal('data1');
+      expect(results!.size).to.equal(1);
+      expect(results!.get(xpath)!.length).to.equal(2);
+      expect(results!.get(xpath)![0]).to.equal('data0');
+      expect(results!.get(xpath)![1]).to.equal('data1');
     });
     it('Can handle missing nodes', () => {
       const xpath2 = "//node[@bogus='1']";
       const results = Utils.selectXPath(xml, [xpath2]);
-      expect(results.size).to.equal(1);
-      expect(results.get(xpath2)).to.be.null;
+      expect(results!.size).to.equal(1);
+      expect(results!.get(xpath2)).to.be.null;
     });
   });
 
   testName = 'deleteFile';
   describe(testName + ' Test', () => {
-    let testDeleteFilePath: string = null;
+    let testDeleteFilePath: string = null as unknown as string;
     beforeEach(async () => {
       for await (const testFile of Utils.getFiles(Setup.sourceRoot)) {
         if (!testDeleteFilePath) {
@@ -319,7 +318,7 @@ describe('Utils Test', () => {
     });
 
     it(testName + ' can handle null', async () => {
-      const isSuccess = await Utils.deleteFile(null);
+      const isSuccess = await Utils.deleteFile(null as unknown as string);
       expect(isSuccess).false;
     });
     it(testName + ' can delete file', async () => {
@@ -335,7 +334,7 @@ describe('Utils Test', () => {
   testName = 'sleep';
   describe(testName + ' Test', () => {
     it(testName + ' can handle null', async () => {
-      await Utils.sleep(null);
+      await Utils.sleep(null as unknown as number | undefined);
       await Utils.sleep(-3000);
     });
     it(testName + ' can sleep', async () => {
@@ -351,22 +350,22 @@ describe('Utils Test', () => {
   testName = 'getFieldValues';
   describe(testName + ' Test', () => {
     it(testName + ' can handle null', async () => {
-      expect(Utils.getFieldValues(null, null, null)).to.be.undefined;
-      expect(Utils.getFieldValues([null], null, null)[0]).to.be.null;
-      expect(Utils.getFieldValues([testObject], null, null)[0]).to.be.null;
-      expect(Utils.getFieldValues([testObject], null)[0]).to.be.null;
+      expect(Utils.getFieldValues(null as unknown as any[], null as unknown as string | undefined, null as unknown as boolean | undefined)).to.be.undefined;
+      expect(Utils.getFieldValues([null], null as unknown as string | undefined, null as unknown as boolean | undefined)![0]).to.be.null;
+      expect(Utils.getFieldValues([testObject], null as unknown as string | undefined, null as unknown as boolean | undefined)![0]).to.be.null;
+      expect(Utils.getFieldValues([testObject], null as unknown as string | undefined)![0]).to.be.null;
     });
     it(testName + ' can get value', async () => {
-      expect(Utils.getFieldValues([testObject], 'test')[0]).to.be.true;
-      expect(Utils.getFieldValues([testObject], 'test', false)[0]).to.be.true;
+      expect(Utils.getFieldValues([testObject], 'test')![0]).to.be.true;
+      expect(Utils.getFieldValues([testObject], 'test', false)![0]).to.be.true;
     });
     it(testName + ' MUST get value', async () => {
-      let results: string[] = null;
+      let results: string[] = null as unknown as string[];
       try {
-        results = Utils.getFieldValues([testObject], 'test1', true);
+        results = Utils.getFieldValues([testObject], 'test1', true)! as string[];
         expect.fail();
       } catch (err) {
-        expect(err.message).to.contain(`Required Field: test1 not found in record`);
+        expect((err as Error).message).to.contain(`Required Field: test1 not found in record`);
       }
       expect(results).to.be.null;
     });
@@ -374,7 +373,7 @@ describe('Utils Test', () => {
 
   describe('unmaskEmail Tests', () => {
     it('Can handle nulls', () => {
-      expect(Utils.unmaskEmail(null)).to.be.undefined;
+      expect(Utils.unmaskEmail(null as unknown as string)).to.be.undefined;
     });
     it('Can unmaskEmail', () => {
       expect(Utils.unmaskEmail('test.user@aie.army.com.soqldev.invalid')).to.equal('test.user@aie.army.com.soqldev');
@@ -391,19 +390,19 @@ describe('Utils Test', () => {
       await Utils.deleteFile(testFilePathTest);
     });
     it('Can Handle Null', async () => {
-      let result = await Utils.writeObjectToXmlFile(null, null, null);
+      let result = await Utils.writeObjectToXmlFile(null as unknown as string, null, null as unknown as undefined);
       expect(result).to.be.undefined;
 
-      result = await Utils.writeObjectToXmlFile(null, null);
+      result = await Utils.writeObjectToXmlFile(null as unknown as string, null);
       expect(result).to.be.undefined;
 
-      result = await Utils.writeObjectToXmlFile(null, {});
+      result = await Utils.writeObjectToXmlFile(null as unknown as string, {});
       expect(result).to.be.undefined;
     });
     it('Can Write File', async () => {
       const result = await Utils.writeObjectToXmlFile(testFilePathTest, testObject);
       expect(result).to.not.equal(null);
-      const exists = await Utils.pathExists(result);
+      const exists = await Utils.pathExists(result!);
       expect(exists).to.be.true;
     });
   });
@@ -415,7 +414,7 @@ describe('Utils Test', () => {
       await Utils.deleteFile(testFilePathTest);
     });
     it(testName + ' can Handle Null', async () => {
-      expect(Utils.writeObjectToXml(null, null)).to.be.undefined;
+      expect(Utils.writeObjectToXml(null, null as unknown as undefined)).to.be.undefined;
       expect(Utils.writeObjectToXml(null, Utils.defaultXmlOptions)).to.be.undefined;
     });
     it(testName + '  can Write Xml', async () => {
@@ -433,10 +432,10 @@ describe('Utils Test', () => {
       );
     });
     it('Can Handle Null', async () => {
-      let result = await Utils.readObjectFromXmlFile(null, null);
+      let result = await Utils.readObjectFromXmlFile(null as unknown as string, null as unknown as undefined);
       expect(result).equal(null);
 
-      result = await Utils.readObjectFromXmlFile(null);
+      result = await Utils.readObjectFromXmlFile(null as unknown as string);
       expect(result).equal(null);
     });
     it('Can Read File', async () => {
@@ -447,7 +446,7 @@ describe('Utils Test', () => {
   });
 
   describe('setCwd Test', () => {
-    let lkgCwd: string = null;
+    let lkgCwd: string = null as unknown as string;
     before(async () => {
       lkgCwd = process.cwd();
     });
@@ -455,7 +454,7 @@ describe('Utils Test', () => {
       process.chdir(lkgCwd);
     });
     it('Can Handle Null', () => {
-      expect(Utils.setCwd(null)).to.be.undefined;
+      expect(Utils.setCwd(null as unknown as string)).to.be.undefined;
     });
     it('Can Set Absolute Current Working Directory', () => {
       const testCwd = path.resolve(path.dirname(testFilePath));
@@ -481,11 +480,11 @@ describe('Utils Test', () => {
 
   testName = 'deleteDirectory';
   describe(testName + ' Test', () => {
-    let testFolderPath: string = null;
-    testFilePath = null;
+    let testFolderPath: string = null as unknown as string;
+    testFilePath = null as unknown as string;
     beforeEach(async () => {
-      testFolderPath = null;
-      testFilePath = null;
+      testFolderPath = null as unknown as string;
+      testFilePath = null as unknown as string;
       for await (const testFile of Utils.getFiles(Setup.sourceRoot)) {
         if (!testFilePath) {
           testFilePath = testFile;
@@ -494,7 +493,7 @@ describe('Utils Test', () => {
       }
     });
     it(testName + ' can Handle Null', async () => {
-      expect(await Utils.deleteDirectory(null)).to.be.false;
+      expect(await Utils.deleteDirectory(null as unknown as string)).to.be.false;
     });
     it(testName + ' can delete directory', async () => {
       expect(await Utils.pathExists(testFolderPath)).to.be.true;
@@ -520,9 +519,9 @@ describe('Utils Test', () => {
       await Utils.deleteDirectory(testDirPath);
     });
     it('Can Handle Null', async () => {
-      expect(await Utils.mkDirPath(null)).to.be.undefined;
-      expect(await Utils.mkDirPath(null, null)).to.be.undefined;
-      expect(await Utils.mkDirPath(null, true)).to.be.undefined;
+      expect(await Utils.mkDirPath(null as unknown as string)).to.be.undefined;
+      expect(await Utils.mkDirPath(null as unknown as string, null as unknown as boolean | undefined)).to.be.undefined;
+      expect(await Utils.mkDirPath(null as unknown as string, true)).to.be.undefined;
     });
     it('Can Make Absolute Directory Path', async () => {
       const fullPath = path.join(process.cwd(), testDirPath);
@@ -573,7 +572,7 @@ describe('Utils Test', () => {
   });
   describe('normalizePath Test', () => {
     it('Can handle nulls', () => {
-      const filePath: string = null;
+      const filePath: string = null as unknown as string;
       expect(Utils.normalizePath(filePath)).to.equal(filePath);
     });
     it('Can Normalize Paths', () => {
@@ -590,7 +589,7 @@ describe('Utils Test', () => {
   });
   describe('parseDelimitedLine Test', () => {
     it('Can handle nulls', () => {
-      expect(Utils.parseDelimitedLine(null)).to.be.undefined;
+      expect(Utils.parseDelimitedLine(null as unknown as string)).to.be.undefined;
     });
     it('Can handle empty strings', () => {
       expect(Utils.parseDelimitedLine('')).to.deep.equal([]);
@@ -616,7 +615,7 @@ describe('Utils Test', () => {
   });
   describe('parseCSVFile Test', () => {
     it('Can handle nulls', async () => {
-      for await (const csvObj of Utils.parseCSVFile(null)) {
+      for await (const csvObj of Utils.parseCSVFile(null as unknown as string)) {
         expect(csvObj).to.be.undefined;
       }
     });
@@ -658,7 +657,7 @@ describe('Utils Test', () => {
 
   describe('getMIMEType Test', () => {
     it('Can handle nulls', () => {
-      expect(Utils.getMIMEType(null)).to.be.false;
+      expect(Utils.getMIMEType(null as unknown as string)).to.be.false;
     });
     it('Can handle empty strings', () => {
       expect(Utils.getMIMEType('')).to.be.false;
@@ -671,8 +670,8 @@ describe('Utils Test', () => {
   testName = 'getRestResult';
   describe(testName + ' Test', () => {
     it(testName + ' can Handle Null', async () => {
-      expect(await Utils.getRestResult(null, null)).to.be.undefined;
-      expect(await Utils.getRestResult(RestAction.GET, null)).to.be.undefined;
+      expect(await Utils.getRestResult(null as unknown as RestAction, null as unknown as string)).to.be.undefined;
+      expect(await Utils.getRestResult(RestAction.GET, null as unknown as string)).to.be.undefined;
     });
     it(testName + ' can GET', async () => {
       const stub = sinon.stub(Utils, 'httpTransport').resolves({
@@ -682,8 +681,8 @@ describe('Utils Test', () => {
       });
       try {
         const results = await Utils.getRestResult(RestAction.GET, Constants.METADATA_COVERAGE_REPORT_URL);
-        expect(results.isError).to.be.false;
-        expect(results.body).to.deep.equal(testObject);
+        expect(results!.isError).to.be.false;
+        expect(results!.body).to.deep.equal(testObject);
         expect(stub.firstCall.args[1]).to.equal(Constants.METADATA_COVERAGE_REPORT_URL);
       } finally {
         stub.restore();
@@ -697,31 +696,11 @@ describe('Utils Test', () => {
       });
       try {
         const results = await Utils.getRestResult(RestAction.GET, bogusPath);
-        expect(results.isError).to.be.true;
+        expect(results!.isError).to.be.true;
       } finally {
         stub.restore();
       }
     });
-  });
-});
-
-describe('command Tests', () => {
-  it('Can Handle Null', async () => {
-    const results = await Utils.command(null);
-    expect(results).is.null;
-  });
-  it('Can Execute', async () => {
-    const results = await Utils.command(`dir ${process.cwd()}`);
-    expect(results).is.not.null;
-    expect(results).instanceOf(Array);
-  });
-  it('Can Handle bad command', async () => {
-    try {
-      await Utils.command('bogus');
-      expect.fail();
-    } catch (err) {
-      expect(err.message).to.contain('Command failed: ');
-    }
   });
 });
 
@@ -744,17 +723,17 @@ describe('writeCSVFile Tests', () => {
   });
 
   it('Can Handle Nulls', async () => {
-    const result = await Utils.writeCSVFile(null,null);
+    const result = await Utils.writeCSVFile(null as unknown as string,null as unknown as any[][]);
     expect(result).is.undefined;
   });
   
   it('Can Handle Null File Path', async () => {
-    const result = await Utils.writeCSVFile(null, data);
+    const result = await Utils.writeCSVFile(null as unknown as string, data);
     expect(result).is.undefined;
   });
 
   it('Can Handle Null Data', async () => {
-    const result = await Utils.writeCSVFile(csvFilePath, null);
+    const result = await Utils.writeCSVFile(csvFilePath, null as unknown as any[][]);
     expect(result).is.undefined;
   });
 
@@ -769,7 +748,7 @@ describe('writeCSVFile Tests', () => {
   });
 
   it('Rejects when the file cannot be written', async () => {
-    let error: Error;
+    let error: Error | undefined;
     try {
       await Utils.writeCSVFile(`${Setup.sourceRoot}/no-such-dir/x/writeCSVFile.csv`, data);
     } catch (err) {
@@ -871,14 +850,14 @@ describe('Utils.getRestResult Tests', () => {
     Utils.httpTransport = () => {
       throw new Error('transport should not be called');
     };
-    expect(await Utils.getRestResult(null, 'url')).to.be.undefined;
-    expect(await Utils.getRestResult(RestAction.GET, null)).to.be.undefined;
+    expect(await Utils.getRestResult(null as unknown as RestAction, 'url')).to.be.undefined;
+    expect(await Utils.getRestResult(RestAction.GET, null as unknown as string)).to.be.undefined;
   });
 
   it('Can follow redirects', async () => {
     Utils.httpTransport = (action, url) => {
       urls.push(url);
-      return Promise.resolve(
+      return Promise.resolve<HttpResponse>(
         url === 'http://first'
           ? { statusCode: 301, headers: { location: 'http://second' }, errorMessage: 'Found' }
           : { statusCode: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"done":true}') }
@@ -886,8 +865,8 @@ describe('Utils.getRestResult Tests', () => {
     };
     const result = await Utils.getRestResult(RestAction.GET, 'http://first');
     expect(urls).to.deep.equal(['http://first', 'http://second']);
-    expect(result.isError).to.be.false;
-    expect(result.body).to.deep.equal({ done: true });
+    expect(result!.isError).to.be.false;
+    expect(result!.body).to.deep.equal({ done: true });
   });
 
   it('Can skip following redirects', async () => {
@@ -895,20 +874,20 @@ describe('Utils.getRestResult Tests', () => {
       urls.push(url);
       return Promise.resolve({ statusCode: 301, headers: { location: 'http://second' }, errorMessage: 'Found' });
     };
-    const result = await Utils.getRestResult(RestAction.GET, 'http://first', null, null, null, false);
+    const result = await Utils.getRestResult(RestAction.GET, 'http://first', null, null, null as unknown as number[] | undefined, false);
     expect(urls).to.deep.equal(['http://first']);
-    expect(result.isRedirect).to.be.true;
-    expect(result.redirectUrl).to.equal('http://second');
+    expect(result!.isRedirect).to.be.true;
+    expect(result!.redirectUrl).to.equal('http://second');
   });
 
   it('Can pass arguments to the transport', async () => {
-    let args: any[];
+    let args: any[] | undefined;
     Utils.httpTransport = (...a) => {
       args = a;
       return Promise.resolve({ statusCode: 204, headers: {} });
     };
     const result = await Utils.getRestResult(RestAction.PATCH, 'url', { d: 1 }, { h: 1 }, [204]);
     expect(args).to.deep.equal([RestAction.PATCH, 'url', { d: 1 }, { h: 1 }, [204]]);
-    expect(result.code).to.equal(204);
+    expect(result!.code).to.equal(204);
   });
 });

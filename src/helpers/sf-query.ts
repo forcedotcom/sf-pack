@@ -5,50 +5,50 @@ import Utils from './utils.js';
 // SoqlQueryResult
 
 export class SfEntity {
-  public id: string;
-  public parentId: string;
-  public name: string;
+  public id!: string;
+  public parentId!: string;
+  public name!: string;
 }
 
 export class SfSetupEntityAccess {
-  public setupEntityId: string;
-  public setupEntityType: string;
+  public setupEntityId!: string;
+  public setupEntityType!: string;
 }
 
 export class SfFolder extends SfEntity {
-  public developerName: string;
-  public type: string;
+  public developerName!: string;
+  public type!: string;
 }
 
 export class SfPermissionSet extends SfEntity {
-  public isOwnedByProfile: boolean;
-  public profileName: string;
+  public isOwnedByProfile!: boolean;
+  public profileName!: string;
 }
 
 export abstract class SfPermission extends SfEntity {
-  public permissionsEdit: boolean;
-  public permissionsRead: boolean;
+  public permissionsEdit!: boolean;
+  public permissionsRead!: boolean;
   public abstract permissionType: string;
 }
 
 export class SfFieldPermission extends SfPermission {
   public permissionType = 'Field';
-  public field: string;
+  public field!: string;
 }
 
 export class SfObjectPermission extends SfPermission {
   public permissionType = 'Object';
-  public permissionsCreate: boolean;
-  public permissionsDelete: boolean;
-  public permissionsModifyAllRecords: boolean;
-  public permissionsViewAllRecords: boolean;
+  public permissionsCreate!: boolean;
+  public permissionsDelete!: boolean;
+  public permissionsModifyAllRecords!: boolean;
+  public permissionsViewAllRecords!: boolean;
 }
 
 export class SfCodeCoverage {
   public codeCoverage: SfCodeCoverageItem[];
-  public totalCoveredLines: number;
-  public totalUncoveredLines: number;
-  public codeCoveragePercent: number;
+  public totalCoveredLines!: number;
+  public totalUncoveredLines!: number;
+  public codeCoveragePercent!: number;
 
   public constructor() {
     this.codeCoverage = [];
@@ -93,16 +93,16 @@ export class SfCodeCoverageItem extends SfEntity {
 }
 
 export class SfValidationRule extends SfEntity {
-  public active: boolean;
-  public errorMessage: string;
-  public description: string;
-  public errorConditionFormula: string;
-  public errorDisplayField: string;
+  public active!: boolean;
+  public errorMessage!: string;
+  public description!: string;
+  public errorConditionFormula!: string;
+  public errorDisplayField!: string;
 }
 
 export class SfQuery {
   // Query Custom Application info - they are called TabSet in SOQL
-  public static async getCustomApplications(org: Org): Promise<SfEntity[]> {
+  public static async getCustomApplications(org: Org): Promise<SfEntity[] | null> {
     if (!org) {
       return null;
     }
@@ -111,7 +111,7 @@ export class SfQuery {
     const customApplications: SfEntity[] = [];
     for (const record of records) {
       const customApplication = new SfEntity();
-      customApplication.id = record.Id;
+      customApplication.id = record.Id as string;
       customApplication.name = record.Label;
       customApplications.push(customApplication);
     }
@@ -121,7 +121,7 @@ export class SfQuery {
   // Get current SetupEntityAccess types i.e. ApexClass, ApexPage,TabeSet, etc...
   // https://developer.salesforce.com/docs/atlas.en-us.226.0.object_reference.meta/object_reference/sforce_api_objects_setupentityaccess.htm
   //
-  public static async getSetupEntityTypes(org: Org): Promise<string[]> {
+  public static async getSetupEntityTypes(org: Org): Promise<string[] | null> {
     if (!org) {
       return null;
     }
@@ -136,7 +136,7 @@ export class SfQuery {
 
   // Get the SfFolder structure. SF only return parent folder information in the metadata. Need to build grandparent
   // structure for Reports, Dashboards, etc...
-  public static async getFolders(org: Org): Promise<SfFolder[]> {
+  public static async getFolders(org: Org): Promise<SfFolder[] | null> {
     if (!org) {
       return null;
     }
@@ -145,7 +145,7 @@ export class SfQuery {
     const folders: SfFolder[] = [];
     for (const record of records) {
       const folder = new SfFolder();
-      folder.id = record.Id;
+      folder.id = record.Id as string;
       folder.name = record.Name;
       folder.type = record.Type;
       folder.parentId = record.ParentId;
@@ -156,7 +156,7 @@ export class SfQuery {
   }
 
   // Pulls SfPermissionSet for Profile & PermissionsSet info
-  public static async getPermissions(org: Org): Promise<Map<string, SfPermissionSet>> {
+  public static async getPermissions(org: Org): Promise<Map<string, SfPermissionSet> | null> {
     if (!org) {
       return null;
     }
@@ -165,7 +165,7 @@ export class SfQuery {
     const profileMap = new Map<string, SfPermissionSet>();
     for (const record of records) {
       const profile = new SfPermissionSet();
-      profile.id = record.Id;
+      profile.id = record.Id as string;
       profile.name = record.Name;
       profile.profileName = record.Profile?.Name;
       profile.isOwnedByProfile = record.IsOwnedByProfile;
@@ -175,7 +175,7 @@ export class SfQuery {
   }
 
   // Gets the SfObjectPermission Permissions for the specified object type
-  public static async getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[]> {
+  public static async getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[] | null> {
     if (!org || !customObjectTypeName) {
       return null;
     }
@@ -184,7 +184,7 @@ export class SfQuery {
     const objPerms = new Array<SfObjectPermission>();
     for (const record of records) {
       const perm = new SfObjectPermission();
-      perm.id = record.Id;
+      perm.id = record.Id as string;
       perm.name = record.SobjectType ?? record.SObjectType;
       perm.parentId = record.ParentId;
       perm.permissionsCreate = record.PermissionsCreate;
@@ -199,7 +199,7 @@ export class SfQuery {
   }
 
   // Get the SfFieldPermission permissions for the specific object type
-  public static async getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[]> {
+  public static async getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[] | null> {
     if (!org || !customObjectTypeName) {
       return null;
     }
@@ -208,7 +208,7 @@ export class SfQuery {
     const objPerms = new Array<SfFieldPermission>();
     for (const record of records) {
       const perm = new SfFieldPermission();
-      perm.id = record.Id;
+      perm.id = record.Id as string;
       perm.name = record.Field;
       perm.parentId = record.ParentId;
       perm.permissionsEdit = record.PermissionsEdit;
@@ -222,7 +222,7 @@ export class SfQuery {
   public static async getSetupEntityAccessForTypes(
     org: Org,
     setupEntityTypeNames: string[]
-  ): Promise<SfSetupEntityAccess[]> {
+  ): Promise<SfSetupEntityAccess[] | null> {
     if (!org || !setupEntityTypeNames || setupEntityTypeNames.length === 0) {
       return null;
     }
@@ -255,16 +255,14 @@ export class SfQuery {
       scanAll: allRows,
     });
     if (results?.done) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       records.push(...results.records);
     }
 
-    /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
     return records;
   }
 
   // Gets the SfSetupEntityAccess information for the specified SetupEntityTypes
-  public static async getApexTestClasses(org: Org, namespacePrefixes: string[] = ['']): Promise<SfEntity[]> {
+  public static async getApexTestClasses(org: Org, namespacePrefixes: string[] = ['']): Promise<SfEntity[] | null> {
     if (!org) {
       return null;
     }
@@ -298,7 +296,7 @@ export class SfQuery {
         }
         if (isTest) {
           const entity = new SfEntity();
-          entity.id = record.Id;
+          entity.id = record.Id as string;
           entity.name = record.Name;
           apexClasses.push(entity);
           break;
@@ -308,7 +306,7 @@ export class SfQuery {
     return apexClasses;
   }
 
-  public static async getCodeCoverage(org: Org): Promise<SfCodeCoverage> {
+  public static async getCodeCoverage(org: Org): Promise<SfCodeCoverage | null> {
     if (!org) {
       return null;
     }
@@ -329,7 +327,7 @@ export class SfQuery {
   }
 
   // Get all the Validation Rules from the specified Org
-  public static async getValidationRules(org: Org, includeLogic = false): Promise<SfValidationRule[]> {
+  public static async getValidationRules(org: Org, includeLogic = false): Promise<SfValidationRule[] | null> {
     if (!org) {
       return null;
     }
@@ -339,7 +337,7 @@ export class SfQuery {
     const vrs: SfValidationRule[] = [];
     for (const record of records) {
       const vr = new SfValidationRule();
-      vr.id = record.Id;
+      vr.id = record.Id as string;
       vr.name = record.EntityDefinition?.DeveloperName;
       vr.active = record.Active;
       vr.errorMessage = record.ErrorMessage;
@@ -384,9 +382,9 @@ export class SfQuery {
 
   public static async *waitForApexTests(
     org: Org,
-    parentJobId: string,
+    parentJobId: string | null,
     waitCountMaxSeconds = 0
-  ): AsyncGenerator<number, number, void> {
+  ): AsyncGenerator<number, number | null, void> {
     if (!org) {
       return null;
     }
@@ -436,7 +434,7 @@ export class SfQuery {
   }
 
   // Gets the SfSetupEntityAccess information for the specified SetupEntityTypes
-  public static getInClause(values: string[] = [''], isValueNumeric = false): string {
+  public static getInClause(values: string[] = [''], isValueNumeric = false): string | null {
     if (!values) {
       return null;
     }

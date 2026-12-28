@@ -18,6 +18,6 @@ describe('package build Tests', () => {
     expect(warnings).to.deep.equal([]);
     expect(exitCode).to.equal(0);
     expect(logs).to.include('Done.');
-    expect(cmdStubs.info.args.map((a) => String(a[0]))).to.deep.equal([String(Build.description)]);
+    expect(cmdStubs.info.args.map((a) => a[0] as string)).to.deep.equal([String(Build.description)]);
   });
 });

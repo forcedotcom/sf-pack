@@ -37,16 +37,16 @@ describe('sf-query Tests', () => {
       },
     ];
     it('Can Handle Null', async function () {
-      expect(await SfQuery.getApexTestClasses(null)).to.be.null;
-      expect(await SfQuery.getApexTestClasses(null, null)).to.be.null;
-      expect(await SfQuery.getApexTestClasses(null, [''])).to.be.null;
+      expect(await SfQuery.getApexTestClasses(null as unknown as Org)).to.be.null;
+      expect(await SfQuery.getApexTestClasses(null as unknown as Org, null as unknown as string[] | undefined)).to.be.null;
+      expect(await SfQuery.getApexTestClasses(null as unknown as Org, [''])).to.be.null;
     });
     it('Can get Test Classes', async function () {
       mockOrg.onQuery(/FROM ApexClass/, apexClasses, { tooling: true });
       const testClasses = await SfQuery.getApexTestClasses(org);
       expect(testClasses).to.be.instanceOf(Array);
-      expect(testClasses.map((c) => c.name)).to.deep.equal(['AccountTest', 'MixedTest']);
-      expect(testClasses[0].id).to.equal('01p000000000001');
+      expect(testClasses!.map((c) => c.name)).to.deep.equal(['AccountTest', 'MixedTest']);
+      expect(testClasses![0].id).to.equal('01p000000000001');
       expect(mockOrg.soql).to.deep.equal([
         "SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix IN ('') ORDER BY Name ASC",
       ]);
@@ -54,7 +54,7 @@ describe('sf-query Tests', () => {
     it('Treats an empty namespace list like the default (no namespace prefix)', async function () {
       mockOrg.onQuery(/FROM ApexClass/, apexClasses, { tooling: true });
       await SfQuery.getApexTestClasses(org, []);
-      await SfQuery.getApexTestClasses(org, null);
+      await SfQuery.getApexTestClasses(org, null as unknown as string[] | undefined);
       const expected = "SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix IN ('') ORDER BY Name ASC";
       expect(mockOrg.soql).to.deep.equal([expected, expected]);
     });
@@ -68,13 +68,13 @@ describe('sf-query Tests', () => {
         { tooling: true }
       );
       const testClasses = await SfQuery.getApexTestClasses(org);
-      expect(testClasses.map((c) => c.name)).to.deep.equal(['GoodTest']);
+      expect(testClasses!.map((c) => c.name)).to.deep.equal(['GoodTest']);
     });
     it('Can get classes with no Tests By Namespace', async function () {
       mockOrg.onQuery(/FROM ApexClass/, [], { tooling: true });
       const testClasses = await SfQuery.getApexTestClasses(org, ['ltngsharing', 'SDOC']);
       expect(testClasses).to.be.instanceOf(Array);
-      expect(testClasses.length).to.equal(0);
+      expect(testClasses!.length).to.equal(0);
       expect(mockOrg.soql[0]).to.equal(
         "SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix IN ('ltngsharing','SDOC') ORDER BY Name ASC"
       );
@@ -83,7 +83,7 @@ describe('sf-query Tests', () => {
 
   describe('getCodeCoverage Tests', () => {
     it('Can Handle Null', async function () {
-      expect(await SfQuery.getCodeCoverage(null)).to.be.null;
+      expect(await SfQuery.getCodeCoverage(null as unknown as Org)).to.be.null;
     });
     it('Can get Code Coverage', async function () {
       mockOrg.onQuery(
@@ -104,16 +104,16 @@ describe('sf-query Tests', () => {
         { tooling: true }
       );
       const codeCoverage = await SfQuery.getCodeCoverage(org);
-      codeCoverage.calculateCodeCoverage();
+      codeCoverage!.calculateCodeCoverage();
 
       expect(codeCoverage).to.be.instanceOf(SfCodeCoverage);
-      expect(codeCoverage.codeCoverage.length).to.equal(3);
-      expect(codeCoverage.codeCoverage[0].name).to.equal('AccountService');
-      expect(codeCoverage.codeCoverage[2].name).to.be.undefined;
-      expect(codeCoverage.codeCoverage[2].coveredLines).to.deep.equal([]);
-      expect(codeCoverage.totalCoveredLines).to.equal(4);
-      expect(codeCoverage.totalUncoveredLines).to.equal(4);
-      expect(codeCoverage.codeCoveragePercent).to.equal(50);
+      expect(codeCoverage!.codeCoverage.length).to.equal(3);
+      expect(codeCoverage!.codeCoverage[0].name).to.equal('AccountService');
+      expect(codeCoverage!.codeCoverage[2].name).to.be.undefined;
+      expect(codeCoverage!.codeCoverage[2].coveredLines).to.deep.equal([]);
+      expect(codeCoverage!.totalCoveredLines).to.equal(4);
+      expect(codeCoverage!.totalUncoveredLines).to.equal(4);
+      expect(codeCoverage!.codeCoveragePercent).to.equal(50);
       expect(mockOrg.soql[0]).to.equal(
         'SELECT ApexClassOrTrigger.Name,ApexClassOrTriggerId,NumLinesCovered,NumLinesUncovered,Coverage FROM ApexCodeCoverageAggregate ORDER BY ApexClassOrTrigger.Name ASC'
       );
@@ -125,17 +125,17 @@ describe('sf-query Tests', () => {
         { tooling: true }
       );
       const codeCoverage = await SfQuery.getCodeCoverage(org);
-      expect(codeCoverage.codeCoverage.length).to.equal(2);
-      expect(codeCoverage.codeCoverage[0].coveredLines).to.deep.equal([]);
-      expect(codeCoverage.codeCoverage[1].uncoveredLines).to.deep.equal([]);
+      expect(codeCoverage!.codeCoverage.length).to.equal(2);
+      expect(codeCoverage!.codeCoverage[0].coveredLines).to.deep.equal([]);
+      expect(codeCoverage!.codeCoverage[1].uncoveredLines).to.deep.equal([]);
     });
     it('Can get Code Coverage with no records', async function () {
       mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
       const codeCoverage = await SfQuery.getCodeCoverage(org);
-      codeCoverage.calculateCodeCoverage();
-      expect(codeCoverage.codeCoverage.length).to.equal(0);
-      expect(codeCoverage.totalCoveredLines).to.equal(0);
-      expect(codeCoverage.codeCoveragePercent).to.equal(0);
+      codeCoverage!.calculateCodeCoverage();
+      expect(codeCoverage!.codeCoverage.length).to.equal(0);
+      expect(codeCoverage!.totalCoveredLines).to.equal(0);
+      expect(codeCoverage!.codeCoveragePercent).to.equal(0);
     });
     it('Can calculate empty Code Coverage', async function () {
       const codeCoverage = new SfCodeCoverage();
@@ -157,7 +157,7 @@ describe('sf-query Tests', () => {
     let testName = 'getCustomApplications';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getCustomApplications(null)).to.be.null;
+        expect(await SfQuery.getCustomApplications(null as unknown as Org)).to.be.null;
       });
       it('Can ' + testName, async function () {
         mockOrg.onQuery(/FROM AppMenuItem/, [
@@ -166,7 +166,7 @@ describe('sf-query Tests', () => {
         ]);
         const results = await SfQuery.getCustomApplications(org);
         expect(results).to.be.instanceOf(Array<SfEntity>);
-        expect(results.map((r) => [r.id, r.name])).to.deep.equal([
+        expect(results!.map((r) => [r.id, r.name])).to.deep.equal([
           ['0DS000000000001', 'Sales'],
           ['0DS000000000002', 'Service'],
         ]);
@@ -176,7 +176,7 @@ describe('sf-query Tests', () => {
     testName = 'getSetupEntityTypes';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getSetupEntityTypes(null)).to.be.null;
+        expect(await SfQuery.getSetupEntityTypes(null as unknown as Org)).to.be.null;
       });
       it('Can ' + testName, async function () {
         mockOrg.onQuery(/FROM SetupEntityAccess/, [
@@ -192,7 +192,7 @@ describe('sf-query Tests', () => {
     testName = 'getFolders';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getFolders(null)).to.be.null;
+        expect(await SfQuery.getFolders(null as unknown as Org)).to.be.null;
       });
       it('Can ' + testName, async function () {
         mockOrg.onQuery(/FROM Folder/, [
@@ -206,12 +206,12 @@ describe('sf-query Tests', () => {
           },
         ]);
         const results = await SfQuery.getFolders(org);
-        expect(results.length).to.equal(2);
-        expect(results[0]).to.be.instanceOf(SfFolder);
-        expect(results[1].parentId).to.equal('00l000000000001');
-        expect(results[1].developerName).to.equal('Sub_Reports');
-        expect(results[1].type).to.equal('Report');
-        expect(results[1].name).to.equal('Sub Reports');
+        expect(results!.length).to.equal(2);
+        expect(results![0]).to.be.instanceOf(SfFolder);
+        expect(results![1].parentId).to.equal('00l000000000001');
+        expect(results![1].developerName).to.equal('Sub_Reports');
+        expect(results![1].type).to.equal('Report');
+        expect(results![1].name).to.equal('Sub Reports');
         expect(mockOrg.soql).to.deep.equal(['SELECT Id,ParentId,Name,DeveloperName,Type FROM Folder ORDER BY ParentId']);
       });
     });
@@ -219,7 +219,7 @@ describe('sf-query Tests', () => {
     testName = 'getPermissions';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getPermissions(null)).to.be.null;
+        expect(await SfQuery.getPermissions(null as unknown as Org)).to.be.null;
       });
       it('Can ' + testName, async function () {
         mockOrg.onQuery(/FROM PermissionSet/, [
@@ -228,11 +228,11 @@ describe('sf-query Tests', () => {
         ]);
         const results = await SfQuery.getPermissions(org);
         expect(results).to.be.instanceOf(Map<string, SfPermissionSet>);
-        expect(results.size).to.equal(2);
-        expect(results.get('0PS000000000001').profileName).to.equal('Admin');
-        expect(results.get('0PS000000000001').isOwnedByProfile).to.be.true;
-        expect(results.get('0PS000000000002').profileName).to.be.undefined;
-        expect(results.get('0PS000000000002').name).to.equal('Sales_Access');
+        expect(results!.size).to.equal(2);
+        expect(results!.get('0PS000000000001')!.profileName).to.equal('Admin');
+        expect(results!.get('0PS000000000001')!.isOwnedByProfile).to.be.true;
+        expect(results!.get('0PS000000000002')!.profileName).to.be.undefined;
+        expect(results!.get('0PS000000000002')!.name).to.equal('Sales_Access');
         expect(mockOrg.soql).to.deep.equal([
           'SELECT Id,Name,Profile.Name,IsOwnedByProfile FROM PermissionSet ORDER BY Profile.Name, Name',
         ]);
@@ -241,9 +241,9 @@ describe('sf-query Tests', () => {
     testName = 'getObjectPermissions';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getObjectPermissions(null, null)).to.be.null;
+        expect(await SfQuery.getObjectPermissions(null as unknown as Org, null as unknown as string)).to.be.null;
         expect(await SfQuery.getObjectPermissions(org, '')).to.be.null;
-        expect(await SfQuery.getObjectPermissions(org, null)).to.be.null;
+        expect(await SfQuery.getObjectPermissions(org, null as unknown as string)).to.be.null;
         expect(mockOrg.soql.length).to.equal(0);
       });
       it('Can ' + testName, async function () {
@@ -261,8 +261,8 @@ describe('sf-query Tests', () => {
           },
         ]);
         const results = await SfQuery.getObjectPermissions(org, customObjectType);
-        expect(results.length).to.equal(1);
-        const perm = results[0];
+        expect(results!.length).to.equal(1);
+        const perm = results![0];
         expect(perm).to.be.instanceOf(SfObjectPermission);
         expect(perm.permissionType).to.equal('Object');
         expect(perm.parentId).to.equal('0PS000000000001');
@@ -283,17 +283,17 @@ describe('sf-query Tests', () => {
       it('Reads the same field name it selects', async function () {
         mockOrg.onQuery(/FROM ObjectPermissions/, (soql) => {
           // Answer using the field name from the SELECT, as Salesforce does
-          const field = soql.match(/,(\w+) FROM ObjectPermissions/)[1];
+          const field = soql.match(/,(\w+) FROM ObjectPermissions/)![1];
           return [{ Id: '110000000000001', ParentId: '0PS000000000001', [field]: 'Account' }];
         });
         const results = await SfQuery.getObjectPermissions(org, 'Account');
-        expect(results[0].name).to.equal('Account');
+        expect(results![0].name).to.equal('Account');
       });
     });
     testName = 'getFieldPermissions';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getFieldPermissions(null, null)).to.be.null;
+        expect(await SfQuery.getFieldPermissions(null as unknown as Org, null as unknown as string)).to.be.null;
         expect(await SfQuery.getFieldPermissions(org, '')).to.be.null;
         expect(mockOrg.soql.length).to.equal(0);
       });
@@ -315,13 +315,13 @@ describe('sf-query Tests', () => {
           },
         ]);
         const results = await SfQuery.getFieldPermissions(org, customObjectType);
-        expect(results.length).to.equal(2);
-        expect(results[0]).to.be.instanceOf(SfFieldPermission);
-        expect(results[0].permissionType).to.equal('Field');
-        expect(results[1].name).to.equal('Account.Phone');
-        expect(results[1].permissionsEdit).to.be.false;
-        expect(results[1].permissionsRead).to.be.true;
-        expect(results[1].parentId).to.equal('0PS000000000002');
+        expect(results!.length).to.equal(2);
+        expect(results![0]).to.be.instanceOf(SfFieldPermission);
+        expect(results![0].permissionType).to.equal('Field');
+        expect(results![1].name).to.equal('Account.Phone');
+        expect(results![1].permissionsEdit).to.be.false;
+        expect(results![1].permissionsRead).to.be.true;
+        expect(results![1].parentId).to.equal('0PS000000000002');
         expect(mockOrg.soql).to.deep.equal([
           "SELECT Id,ParentId,PermissionsEdit,PermissionsRead,Field FROM FieldPermissions WHERE SobjectType = 'Account' ORDER BY Field",
         ]);
@@ -330,9 +330,9 @@ describe('sf-query Tests', () => {
     testName = 'getSetupEntityAccessForTypes';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getSetupEntityAccessForTypes(null, [])).to.be.null;
+        expect(await SfQuery.getSetupEntityAccessForTypes(null as unknown as Org, [])).to.be.null;
         expect(await SfQuery.getSetupEntityAccessForTypes(org, [])).to.be.null;
-        expect(await SfQuery.getSetupEntityAccessForTypes(org, null)).to.be.null;
+        expect(await SfQuery.getSetupEntityAccessForTypes(org, null as unknown as string[])).to.be.null;
         expect(mockOrg.soql.length).to.equal(0);
       });
       it('Can ' + testName, async function () {
@@ -341,10 +341,10 @@ describe('sf-query Tests', () => {
           { SetupEntityId: '0DS000000000001', SetupEntityType: 'TabSet' },
         ]);
         const results = await SfQuery.getSetupEntityAccessForTypes(org, ['ApexClass', 'TabSet']);
-        expect(results.length).to.equal(2);
-        expect(results[0]).to.be.instanceOf(SfSetupEntityAccess);
-        expect(results[0].setupEntityId).to.equal('01p000000000001');
-        expect(results[1].setupEntityType).to.equal('TabSet');
+        expect(results!.length).to.equal(2);
+        expect(results![0]).to.be.instanceOf(SfSetupEntityAccess);
+        expect(results![0].setupEntityId).to.equal('01p000000000001');
+        expect(results![1].setupEntityType).to.equal('TabSet');
         expect(mockOrg.soql).to.deep.equal([
           "SELECT SetupEntityId,SetupEntityType FROM SetupEntityAccess WHERE SetupEntityType IN ('ApexClass','TabSet') GROUP BY SetupEntityId,SetupEntityType ORDER BY SetupEntityType",
         ]);
@@ -353,7 +353,7 @@ describe('sf-query Tests', () => {
     testName = 'waitForApexTests';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        for await (const results of SfQuery.waitForApexTests(null, null, null)) {
+        for await (const results of SfQuery.waitForApexTests(null as unknown as Org, null, null as unknown as number | undefined)) {
           if (results) {
             expect.fail();
           }
@@ -449,7 +449,7 @@ describe('sf-query Tests', () => {
       });
       it('Has no limit when maxWaitSeconds is 0', async function () {
         const recs = [[{ Id: '1' }], [{ Id: '1' }], [{ Id: '1' }], []];
-        mockOrg.onQuery(/FROM Account/, () => recs.shift());
+        mockOrg.onQuery(/FROM Account/, () => recs.shift()!);
         const counts: number[] = [];
         for await (const count of SfQuery.waitForRecordCount(org, 'SELECT Id FROM Account', 0, 0, 500)) {
           counts.push(count);
@@ -460,7 +460,7 @@ describe('sf-query Tests', () => {
     testName = 'getInClause';
     describe(testName + ' Tests', () => {
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(SfQuery.getInClause(null, false)).to.be.null;
+        expect(SfQuery.getInClause(null as unknown as string[] | undefined, false)).to.be.null;
       });
       it('Can ' + testName, async function () {
         expect(SfQuery.getInClause(['one', 'two', 'three'], false)).to.equal("IN ('one','two','three')");
@@ -493,19 +493,19 @@ describe('sf-query Tests', () => {
         },
       ];
       it('Can ' + testName + ' Handle Null', async function () {
-        expect(await SfQuery.getValidationRules(null)).to.be.null;
+        expect(await SfQuery.getValidationRules(null as unknown as Org)).to.be.null;
       });
       it('Can ' + testName, async function () {
         mockOrg.onQuery(/FROM ValidationRule/, rules, { tooling: true });
         const results = await SfQuery.getValidationRules(org);
         expect(results).to.be.instanceOf(Array<SfValidationRule>);
-        expect(results.length).to.equal(2);
-        expect(results[0].name).to.equal('Account');
-        expect(results[0].active).to.be.true;
-        expect(results[1].active).to.be.false;
-        expect(results[0].errorMessage).to.equal('Name required');
-        expect(results[0].errorDisplayField).to.equal('Name');
-        expect(results[0].errorConditionFormula).to.be.undefined;
+        expect(results!.length).to.equal(2);
+        expect(results![0].name).to.equal('Account');
+        expect(results![0].active).to.be.true;
+        expect(results![1].active).to.be.false;
+        expect(results![0].errorMessage).to.equal('Name required');
+        expect(results![0].errorDisplayField).to.equal('Name');
+        expect(results![0].errorConditionFormula).to.be.undefined;
         expect(mockOrg.soql).to.deep.equal([
           'SELECT Id,Active,Description,EntityDefinition.DeveloperName,ErrorDisplayField,ErrorMessage FROM ValidationRule',
         ]);
@@ -514,26 +514,26 @@ describe('sf-query Tests', () => {
         mockOrg.onQuery(/SELECT Id, Metadata FROM ValidationRule/, [], { tooling: true });
         mockOrg.onQuery(/FROM ValidationRule/, [{ ...rules[0], EntityDefinition: null }, rules[1]], { tooling: true });
         const results = await SfQuery.getValidationRules(org, true);
-        expect(results.length).to.equal(2);
-        expect(results[0].name).to.be.undefined;
-        expect(results[0].errorConditionFormula).to.be.undefined;
-        expect(results[1].name).to.equal('Lead');
+        expect(results!.length).to.equal(2);
+        expect(results![0].name).to.be.undefined;
+        expect(results![0].errorConditionFormula).to.be.undefined;
+        expect(results![1].name).to.equal('Lead');
       });
       it('Can ' + testName + ' and logic', async function () {
         // Routes are matched in order, so the specific Metadata query goes first
         mockOrg.onQuery(
           /SELECT Id, Metadata FROM ValidationRule/,
           (soql) => {
-            const id = soql.match(/Id='(\w+)'/)[1];
+            const id = soql.match(/Id='(\w+)'/)![1];
             return [{ Id: id, Metadata: { errorConditionFormula: `ISBLANK(Name) /* ${id} */` } }];
           },
           { tooling: true }
         );
         mockOrg.onQuery(/FROM ValidationRule/, rules, { tooling: true });
         const results = await SfQuery.getValidationRules(org, true);
-        expect(results.length).to.equal(2);
-        expect(results[0].errorConditionFormula).to.equal('ISBLANK(Name) /* 03d000000000001 */');
-        expect(results[1].errorConditionFormula).to.equal('ISBLANK(Name) /* 03d000000000002 */');
+        expect(results!.length).to.equal(2);
+        expect(results![0].errorConditionFormula).to.equal('ISBLANK(Name) /* 03d000000000001 */');
+        expect(results![1].errorConditionFormula).to.equal('ISBLANK(Name) /* 03d000000000002 */');
         expect(mockOrg.soql.length).to.equal(3);
         expect(mockOrg.soql[1]).to.equal("SELECT Id, Metadata FROM ValidationRule WHERE Id='03d000000000001'");
         expect(mockOrg.soql[2]).to.equal("SELECT Id, Metadata FROM ValidationRule WHERE Id='03d000000000002'");
