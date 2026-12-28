@@ -2,8 +2,8 @@
 
 SF CLI Extensions from Salesforce Customer Success Group (CSG)
 
-[![Version](https://img.shields.io/npm/v/sf-pack.svg)](https://www.npmjs.com/package/@salesforce/sf-pack)
-[![Downloads/week](https://img.shields.io/npm/dw/sf-pack.svg)](https://www.npmjs.com/package/@salesforce/sf-pack)
+[![Version](https://img.shields.io/npm/v/@salesforce/sf-pack)](https://www.npmjs.com/package/@salesforce/sf-pack)
+[![Downloads/week](https://img.shields.io/npm/dw/@salesforce/sf-pack)](https://www.npmjs.com/package/@salesforce/sf-pack)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
 
