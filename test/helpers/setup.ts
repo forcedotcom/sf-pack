@@ -65,7 +65,7 @@ export default class Setup {
 
     let deltaKind = 'A';
     let myPath = folder;
-    let filePath: string = null;
+    let filePath: string;
     await Utils.mkDirPath(myPath);
     for (let x = 0; x < count; x++) {
       for (let y = 0; y < count; y++) {

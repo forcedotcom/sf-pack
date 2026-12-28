@@ -120,7 +120,7 @@ export default class Dictionary extends CommandBase {
 
           const dynamicCode = this.options.getDynamicCode(name);
           const schemaRows = new Map<string, any[]>();
-          for await (const row of SchemaUtils.getDynamicSchemaData(schema, dynamicCode, collection)) {
+          for (const row of SchemaUtils.getDynamicSchemaData(schema, dynamicCode, collection)) {
             if (row.length !== 0) {
               schemaRows.set(row[nameFieldIndex ?? 0] as string, row as any[]);
             }
@@ -222,7 +222,7 @@ export default class Dictionary extends CommandBase {
 
     if (invalidLines.length > 0) {
       this.UX.warn('Dictionary lines exceed max length for Excel: ');
-      for await (const line of invalidLines) {
+      for (const line of invalidLines) {
         this.UX.warn(line);
       }
     }

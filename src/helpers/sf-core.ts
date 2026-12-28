@@ -39,7 +39,6 @@ export class SfCore {
         members: members.length === 0 ? [SfCore.ASTERIX] : members,
       });
     }
-    /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
     return packageObj;
   }
 
@@ -172,7 +171,7 @@ export class SfCore {
 
     const getValue = (fld: Field): any => {
       if(!this.ignoreFieldTypes.includes(fld.type)) {
-        let index =0;
+        const index = 0;
         switch (fld.type) {
           case 'anytype':
           case 'string':
@@ -229,7 +228,7 @@ export class SfCore {
             return `${fld.name}@${noUnderscoreName}.email.org`;
 
           case 'phone': {
-            const phone = `555-${getRand(100, 999)}-${getRand(1000, 9999)} ext ${++index}`;
+            const phone = `555-${getRand(100, 999)}-${getRand(1000, 9999)} ext ${index + 1}`;
             // phone max is 40
             return `${phone.substring(0, 40)}`;
           }

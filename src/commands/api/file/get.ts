@@ -31,7 +31,6 @@ export default class Get extends FileBase {
     this.flags = (await this.parse(Get))?.flags;
   }
 
-  // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
   protected async doFileAction(recordRaw: object): Promise<RestResult> {
     this.debug(`GETting: ${this.metadataType} `);
     this.debug(`GETting: ${JSON.stringify(recordRaw)}`);

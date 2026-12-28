@@ -45,7 +45,6 @@ export class SfJobInfo {
     return jobInfo;
   }
 
-  // eslint-disable-next-line @typescript-eslint/member-ordering
   public static fromResults(results: any): SfJobInfo {
     if (!results) {
       return null;

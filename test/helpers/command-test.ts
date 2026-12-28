@@ -72,6 +72,7 @@ const chronological = (...stubs: AnyStub[]): any[][] =>
     .sort((a, b) => a.callId - b.callId)
     .map((c) => c.args);
 
+// eslint-disable-next-line @typescript-eslint/no-base-to-string -- default stringification is intended for log args
 const asText = (args: unknown[]): string => args.map((a) => (typeof a === 'string' ? a : String(a))).join(' ');
 const warnText = (w: unknown): string => (typeof w === 'string' ? w : ((w as any)?.message ?? JSON.stringify(w)));
 

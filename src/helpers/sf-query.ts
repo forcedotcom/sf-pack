@@ -255,11 +255,9 @@ export class SfQuery {
       scanAll: allRows,
     });
     if (results?.done) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       records.push(...results.records);
     }
 
-    /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
     return records;
   }
 

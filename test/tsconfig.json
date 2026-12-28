@@ -2,6 +2,9 @@
   "extends": "@salesforce/dev-config/tsconfig-test",
   "include": ["./**/*.ts"],
   "compilerOptions": {
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // TypeScript 6 defaults strict to true; this code base was written without strict checks
+    "strict": false,
+    "types": ["node", "mocha"]
   }
 }

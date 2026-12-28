@@ -100,7 +100,7 @@ export class ProfileDownload {
     // Delete empty arrays
     for (const objKey in profileMetadata) {
       if (Array.isArray(profileMetadata[objKey])) {
-        if (!nonArrayKeys.includes(objKey) && profileMetadata[objKey] && profileMetadata[objKey].length === 0) {
+        if (!nonArrayKeys.includes(objKey) && profileMetadata[objKey].length === 0) {
           delete profileMetadata[objKey];
         }
       }
@@ -195,7 +195,6 @@ export class ProfileDownload {
       return null;
     }
     const data = await ProfileDownload.org.getConnection().metadata.read('Profile', profileName);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return Array.isArray(data) ? data[0] : data;
   }
 

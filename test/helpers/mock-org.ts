@@ -17,21 +17,20 @@ export class MockTestContext extends TestContext {
   public restore(): void {
     super.restore();
     // These are not exported by @salesforce/core, so load them by absolute path (this bypasses the exports map).
-    // Verified against @salesforce/core 8.24.0 (lib/util/cache.js exports Cache; lib/crypto/crypto.js exports Crypto).
+    // Verified against @salesforce/core 9.8.3 (lib/util/cache.js exports Cache; lib/crypto/crypto.js exports Crypto).
     // If a core upgrade moves them this throws a clear error instead of an obscure TypeError.
     const require = createRequire(import.meta.url);
     const coreLib = path.dirname(require.resolve('@salesforce/core'));
-    /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
     try {
       require(path.join(coreLib, 'util', 'cache.js')).Cache.instance().clear();
       require(path.join(coreLib, 'crypto', 'crypto.js')).Crypto.unsetCryptoVersion();
     } catch (err) {
       throw new Error(
         `MockTestContext.restore: @salesforce/core internals (util/cache.js, crypto/crypto.js) moved or changed ` +
-          `(verified with 8.24.0): ${(err as Error).message}`
+          `(verified with 9.8.3): ${(err as Error).message}`,
+        { cause: err }
       );
     }
-    /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
     // A test that forgot to stub SfProject.default() must not poison later tests with a cached instance
     (SfProject as unknown as { defaultInstance?: SfProject }).defaultInstance = undefined;
   }
@@ -132,6 +131,10 @@ export class MockOrg {
 
   /** Stubs auth, connection requests, HTTP and sleep. Returns the Org. */
   public async init(): Promise<Org> {
+    // @salesforce/core 9 queries Organization (determineOrg) whenever the auth file has no namespacePrefix.
+    // A real, already-identified org without a namespace stores null, so do the same to skip that query.
+    const getConfig = this.testData.getConfig.bind(this.testData);
+    this.testData.getConfig = async () => ({ ...(await getConfig()), namespacePrefix: null });
     await this.$$.stubAuths(this.testData);
 
     this.$$.fakeConnectionRequest = (request: any): Promise<any> => this.handleConnectionRequest(request);

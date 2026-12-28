@@ -68,7 +68,7 @@ export class SfClient {
       await this.org.refreshAuth();
     } catch (error) {
       // even if this fails, we want to display the information we can read from the auth file
-      throw new Error('unable to refresh auth for org');
+      throw new Error('unable to refresh auth for org', { cause: error });
     }
     const fields = await SfTasks.getOrgInfo(this.org);
 
@@ -209,7 +209,6 @@ export class SfClient {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
   public async postObjectMultipart(
     objectName: string,
     objectRecord: any,

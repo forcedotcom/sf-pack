@@ -24,7 +24,6 @@ export default class Post extends FileBase {
     ...FileBase.flags,
   };
 
-  // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
   protected async doFileAction(recordRaw: object): Promise<RestResult> {
     let result: RestResult = null;
     const fileName: string = recordRaw[this.metadataInfo.Filename];

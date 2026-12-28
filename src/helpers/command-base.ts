@@ -99,8 +99,8 @@ export abstract class CommandBase extends SfCommand<void> {
   protected errorHandler(err: Error, throwErr = false): void {
     this.debug('Start errorHandler');
     this.gotError = true;
-    let message: string = null as any;
-    let error: Error | ConditionalError | null = null as any;
+    let message: string;
+    let error: Error | ConditionalError | null;
     
     if (err instanceof ConditionalError) {
       this.debug(err.stack);

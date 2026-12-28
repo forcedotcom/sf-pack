@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';

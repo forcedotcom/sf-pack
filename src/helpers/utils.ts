@@ -555,7 +555,6 @@ export default class Utils {
     if (newFilePath) {
       newFilePath = path.normalize(newFilePath);
 
-      // eslint-disable-next-line @typescript-eslint/quotes
       const regEx = new RegExp(path.sep === '\\' ? '/' : '\\\\', 'g');
       newFilePath = newFilePath.replace(regEx, path.sep);
     }

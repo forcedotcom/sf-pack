@@ -100,7 +100,6 @@ describe('SchemaUtils Tests', () => {
   });
   describe('getDynamicSchemaData Tests', () => {
     it('Can Handle Nulls', () => {
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
       expect(() => Array.from(SchemaUtils.getDynamicSchemaData(null, null, null))).to.throw(
         'The schema argument cannot be null.'
       );
@@ -108,7 +107,6 @@ describe('SchemaUtils Tests', () => {
     it('Can Handle bad schema', () => {
       const schemaTest = {};
       schemaTest['test'] = [];
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
       expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, null, null))).to.throw(
         'The schema argument does not contains a fields member.'
       );
@@ -117,7 +115,6 @@ describe('SchemaUtils Tests', () => {
     it('Can Handle Null code', () => {
       const schemaTest = {};
       schemaTest['fields'] = [];
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
       expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, null, null))).to.throw(
         'The dynamicCode argument cannot be null.'
       );
@@ -126,7 +123,6 @@ describe('SchemaUtils Tests', () => {
     it('Can Handle Null Collection', () => {
       const schemaTest = {};
       schemaTest['fields'] = [];
-      /* eslint-disable-next-line @typescript-eslint/no-unsafe-return */
       expect(() => Array.from(SchemaUtils.getDynamicSchemaData(schemaTest, 'dynamic code', null))).to.throw(
         'The collection argument cannot be null.'
       );
