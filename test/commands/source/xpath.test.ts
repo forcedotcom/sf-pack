@@ -27,7 +27,7 @@ describe('source xpath Tests', () => {
   let optionsPath: string;
 
   const writeOptions = async (rules: Array<[string, XPathRule[]]>): Promise<void> => {
-    const options = await OptionsFactory.get(XPathOptions);
+    const options = (await OptionsFactory.get(XPathOptions))!;
     options.rules.clear();
     for (const [folder, rule] of rules) {
       options.rules.set(folder, rule);
@@ -94,7 +94,7 @@ describe('source xpath Tests', () => {
   it('finds violations in a copy of a real profile fixture with an XML declaration', async () => {
     const file = path.join(dir, 'sample.profile-meta.xml');
     await Utils.copyFile(path.join(Setup.testFilesPath, 'force-app', 'main', 'default', 'profiles', 'sample.profile-meta.xml'), file);
-    const content = await Utils.readFile(file);
+    const content = (await Utils.readFile(file))!;
     expect(content.startsWith('<?xml')).to.be.true;
     const fieldMatch = content.match(/<fieldPermissions>[\s\S]*?<field>([^<]+)<\/field>/);
     const field = fieldMatch?.[1] ?? '';

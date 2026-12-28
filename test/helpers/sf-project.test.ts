@@ -47,7 +47,7 @@ describe('SfProject Tests', () => {
     it('returns null when there are no package directories', () => {
       const project = new SfProject();
       expect(project.getDefaultDirectory()).to.be.null;
-      project.packageDirectories = null;
+      project.packageDirectories = null as unknown as PackageDirectory[];
       expect(project.getDefaultDirectory()).to.be.null;
     });
   });

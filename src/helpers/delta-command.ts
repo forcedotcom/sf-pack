@@ -68,7 +68,7 @@ export abstract class DeltaCommandBase extends CommandBase {
     // Read/Write the options file if it does not exist already
 
     if (flags.options) {
-      deltaOptions = await OptionsFactory.get(DeltaOptions, flags.options as unknown as string);
+      deltaOptions = (await OptionsFactory.get(DeltaOptions, flags.options as unknown as string)) as DeltaOptions;
     } else {
       deltaOptions.deltaFilePath = flags.deltaFilePath ?? null;
       deltaOptions.source = flags.source ?? null;

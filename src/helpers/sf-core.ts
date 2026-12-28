@@ -13,10 +13,10 @@ export class SfCore {
 
   public static jsonSpaces = 2;
 
-  public static ignoreFieldTypes = [
+  public static ignoreFieldTypes: string[] = [
   ];
 
-  public static async getPackageBase(version = null): Promise<any> {
+  public static async getPackageBase(version: string | null = null): Promise<any> {
     return {
       Package: {
         $: {
@@ -28,12 +28,12 @@ export class SfCore {
     };
   }
 
-  public static async createPackage(packageTypes: Map<string, string[]>, version: string = null): Promise<any> {
+  public static async createPackage(packageTypes: Map<string, string[]>, version: string | null = null): Promise<any> {
     const packageObj = await SfCore.getPackageBase(version);
 
     const typeNames = Utils.sortArray(Array.from(packageTypes.keys())) as string[];
     for (const typeName of typeNames) {
-      const members = Utils.sortArray(packageTypes.get(typeName));
+      const members = Utils.sortArray(packageTypes.get(typeName)!);
       packageObj.Package.types.push({
         name: [typeName],
         members: members.length === 0 ? [SfCore.ASTERIX] : members,
@@ -97,8 +97,8 @@ export class SfCore {
 
     const getStr = (fld: Field, maxLength?: number): string => {
       const value: string = fld.name;
-      let strLen: number = fld.length;
-      if (!strLen || strLen === 0 || strLen > maxLength) {
+      let strLen: number | undefined = fld.length;
+      if (!strLen || strLen === 0 || (maxLength !== undefined && strLen > maxLength)) {
         strLen = maxLength;
       }
 
@@ -109,7 +109,7 @@ export class SfCore {
       return value;  
     };
 
-    const getNum = (fld: Field): number => {
+    const getNum = (fld: Field): number | undefined => {
       let num = '';
       // precision is the current attribute name while digits is the legacy/classic name
       let precision = fld.precision ?? field.digits ?? 0;
@@ -236,8 +236,8 @@ export class SfCore {
             if (fld.picklistValues?.length === 0) {
               return `No picklist Values for: ${fld.name} (${fld.type})`;
             }
-            const count = Math.ceil(fld.picklistValues.length / 2);
-            const values = getPicklist(fld.picklistValues, count);
+            const count = Math.ceil(fld.picklistValues!.length / 2);
+            const values = getPicklist(fld.picklistValues!, count);
             return values ? `${values.join(';').replace(/'/g, "\\'")}` : null;
           }
           case 'combobox':
@@ -245,7 +245,7 @@ export class SfCore {
             if (fld.picklistValues?.length === 0) {
               return `No picklist Values for: ${fld.name} (${fld.type})`;
             }
-            const value = getPicklist(fld.picklistValues, 1);
+            const value = getPicklist(fld.picklistValues!, 1);
             return value ? `${value.join(';').replace(/'/g, "\\'")}` : null;
           }
           case 'url':
@@ -270,7 +270,7 @@ export class SfCore {
               scale: 5
             } as Field;
             
-            return `${getNum(latFld)};${getNum(longFld)}`;
+            return `${String(getNum(latFld))};${String(getNum(longFld))}`;
           default:
             // return `Unknown: ${fld.name} (${fld.type})`;
         }  

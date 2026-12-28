@@ -40,9 +40,9 @@ export default class Permissions extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected metaNames: Set<string>;
-  protected namespaces: Set<string>;
-  protected packageFileName: string;
+  protected metaNames!: Set<string>;
+  protected namespaces!: Set<string>;
+  protected packageFileName!: string;
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Permissions);
@@ -63,9 +63,12 @@ export default class Permissions extends CommandBase {
       this.raiseError(`The specified package folder does not exist: '${packageDir}'`);
     }
 
-    this.UX.log(`Gathering metadata from Org: ${this.orgAlias}(${this.orgId})`);
-    const describeMetadata = await SfTasks.describeMetadata(this.org);
+    this.UX.log(`Gathering metadata from Org: ${this.orgAlias as string}(${this.orgId as string})`);
+    const describeMetadata = await SfTasks.describeMetadata(this.requiredOrg);
 
+    if (!describeMetadata) {
+      this.raiseError('Unable to describe the Org metadata.');
+    }
     const describeMetadatas = new Set<any>();
     for (const metadata of describeMetadata) {
       if (this.metaNames.has(metadata.xmlName)) {
@@ -88,7 +91,7 @@ export default class Permissions extends CommandBase {
 
     const metadataMap = new Map<string, string[]>();
     let counter = 0;
-    for await (const entry of SfTasks.getTypesForPackage(this.org, describeMetadatas, this.namespaces)) {
+    for await (const entry of SfTasks.getTypesForPackage(this.requiredOrg, describeMetadatas, this.namespaces)) {
       metadataMap.set(entry.name as string, entry.members as string[]);
       this.UX.log(`Processed (${++counter}/${describeMetadatas.size}): ${entry.name as string}`);
     }

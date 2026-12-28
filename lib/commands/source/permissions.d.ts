@@ -6,9 +6,9 @@ export default class Permissions extends CommandBase {
     static description: string;
     static examples: string[];
     static readonly flags: {
-        source: import("@oclif/core/interfaces").OptionFlag<string, import("@oclif/core/interfaces").CustomOptions>;
-        report: import("@oclif/core/interfaces").OptionFlag<string, import("@oclif/core/interfaces").CustomOptions>;
-        folders: import("@oclif/core/interfaces").OptionFlag<string, import("@oclif/core/interfaces").CustomOptions>;
+        source: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
+        report: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
+        folders: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
     protected defaultReportHeaderName: string;
     protected objectMetadata: Map<string, ObjectDetail>;
@@ -17,7 +17,7 @@ export default class Permissions extends CommandBase {
     protected reportHeaders: string[];
     protected static getPermissionKey(permSet: PermissionSet): string;
     protected runInternal(): Promise<void>;
-    protected buildSheet(permCollectionPropertyName: string, metadataDetails?: Map<string, MetadataDetail>): string[][];
+    protected buildSheet(permCollectionPropertyName: string, metadataDetails?: Map<string, MetadataDetail> | null): string[][];
     protected getObjectDetails(name: string): ObjectDetail;
     protected getFieldDetails(name: string): FieldDetail;
     protected processObjectMeta(filePath: string, json: any): void;

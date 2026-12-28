@@ -35,26 +35,29 @@ export default class Get extends FileBase {
     this.debug(`GETting: ${this.metadataType} `);
     this.debug(`GETting: ${JSON.stringify(recordRaw)}`);
 
-    const id = recordRaw[this.metadataInfo.Id] as string;
+    const record = recordRaw as Record<string, unknown>;
+    const id = record[this.metadataInfo.Id] as string;
 
     if(!id) {
       this.raiseError('No Id column found in records file');
-      return;
     }
 
     const result = await this.sfClient.getById(this.metadataName, id, ApiKind.DEFAULT)
   
     if (result.isError) {
-      const errorMessage = `Error GETting: (${this.counter}) ${id} (${result.code}) => ${result.body as string}}`;
+      const errorMessage = `Error GETting: (${this.counter}) ${id} (${result.code as number}) => ${result.body as string}}`;
       this.errors.push(errorMessage);
       this.debug(errorMessage);
       return result;
     }
     
     const content = result.getContent();
+    if (!this.filesPath || !result.id) {
+      this.raiseError('No files path (-f) or file Id available to write the file.');
+    }
     let outFilePath: string = path.join(this.filesPath, result.id);
     if(this.flags.ext) {
-      const ext = recordRaw[this.flags.ext] as string;
+      const ext = record[this.flags.ext] as string;
       if(ext) {
         outFilePath += '.' + ext;
       } else {

@@ -11,19 +11,19 @@ import { MockOrg, MockTestContext } from './mock-org.js';
 export class TestError extends Error {}
 export class TestCommand extends CommandBase {
   public get testOrg(): Org {
-    return this.org;
+    return this.org!;
   }
 
   public get testOrgAlias(): string {
-    return this.orgAlias;
+    return this.orgAlias!;
   }
 
   public get testOrgId(): string {
-    return this.orgId;
+    return this.orgId!;
   }
 
   public get testConnection(): Connection {
-    return this.connection;
+    return this.connection!;
   }
 
   public get testUX(): Ux {
@@ -31,9 +31,9 @@ export class TestCommand extends CommandBase {
   }
 
   public testRaiseError(message?: string): ConditionalError {
-    let error: ConditionalError = null;
+    let error: ConditionalError = null as unknown as ConditionalError;
     try {
-      this.raiseError(message);
+      this.raiseError(message!);
     } catch (ex) {
       error = ex as ConditionalError;
     }
@@ -45,13 +45,13 @@ export class TestCommand extends CommandBase {
   }
 
   protected runInternal(): Promise<void> {
-    return;
+    return undefined as unknown as Promise<void>;
   }
 }
 
 describe('ConditionalError Tests', () => {
   it('Can handle nulls', () => {
-    const error = new ConditionalError(null, null);
+    const error = new ConditionalError(null as unknown as string, null as unknown as boolean);
     expect(error).to.not.be.null;
   });
   it('Can create instance', () => {
@@ -64,11 +64,11 @@ describe('ConditionalError Tests', () => {
 
 describe('CommandBase', () => {
   const $$ = new MockTestContext();
-  let command: TestCommand = null;
+  let command: TestCommand = null as unknown as TestCommand;
 
   beforeEach('Create Command', async () => {
     const mockOrg = new MockOrg($$);
-    command = new TestCommand([], new Config(null));
+    command = new TestCommand([], new Config(null as unknown as ConstructorParameters<typeof Config>[0]));
     command.org = await mockOrg.init();
   });
 
@@ -97,8 +97,8 @@ describe('CommandBase', () => {
 
   it('Can errorHandler Handle Nulls', () => {
     try {
-      command.testErrorHandler(null, false);
-    } catch (ex) {
+      command.testErrorHandler(null as unknown as Error, false);
+    } catch {
       expect.fail();
     }
   });
@@ -107,7 +107,7 @@ describe('CommandBase', () => {
     try {
       const err = new Error('error');
       command.testErrorHandler(err, false);
-    } catch (ex) {
+    } catch {
       expect.fail();
     }
   });
@@ -117,7 +117,7 @@ describe('CommandBase', () => {
       const err = new Error('error');
       command.testErrorHandler(err, true);
       expect.fail();
-    } catch (ex) {
+    } catch {
       // ex was re-thrown
     }
   });
@@ -125,7 +125,7 @@ describe('CommandBase', () => {
     try {
       const err = new ConditionalError('error');
       command.testErrorHandler(err, false);
-    } catch (ex) {
+    } catch {
       expect.fail();
     }
   });
@@ -135,7 +135,7 @@ describe('CommandBase', () => {
       const err = new ConditionalError('error');
       command.testErrorHandler(err, true);
       expect.fail();
-    } catch (ex) {
+    } catch {
       // ex was re-thrown
     }
   });
@@ -143,7 +143,7 @@ describe('CommandBase', () => {
     try {
       const err = new TestError('error');
       command.testErrorHandler(err, false);
-    } catch (ex) {
+    } catch {
       expect.fail();
     }
   });
@@ -153,7 +153,7 @@ describe('CommandBase', () => {
       const err = new TestError('error');
       command.testErrorHandler(err, true);
       expect.fail();
-    } catch (ex) {
+    } catch {
       // ex was re-thrown
     }
   });

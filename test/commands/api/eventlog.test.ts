@@ -59,7 +59,7 @@ describe('api eventlog Tests', () => {
     ]);
     expect(await fs.readFile(path.join(outDir, `${ID1}.csv`), 'utf8')).to.equal(CSV1);
     expect(await fs.readFile(path.join(outDir, `${ID2}.csv`), 'utf8')).to.equal('a,b\n1,2\n');
-    expect(mockOrg.restCalls.find((c) => c.url.includes('/query?q=')).url).to.equal(
+    expect(mockOrg.restCalls.find((c) => c.url.includes('/query?q='))!.url).to.equal(
       `${mockOrg.baseUrl}/query?q=${encodeURIComponent(SOQL)}`
     );
   });
@@ -98,7 +98,7 @@ describe('api eventlog Tests', () => {
     const { logs, exitCode } = await runCommand(EventLog, [], $$, mockOrg);
 
     expect(exitCode).to.equal(0);
-    const q = decodeURIComponent(mockOrg.restCalls.find((c) => c.url.includes('/query?q=')).url.split('?q=')[1]);
+    const q = decodeURIComponent(mockOrg.restCalls.find((c) => c.url.includes('/query?q='))!.url.split('?q=')[1]);
     expect(q).to.equal(
       "SELECT Id, EventType, LogFile, LogDate, LogFileLength FROM EventLogFile WHERE LogDate>Yesterday AND EventType='ContentTransfer'"
     );

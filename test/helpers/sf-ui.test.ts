@@ -7,13 +7,13 @@ describe('SfUI Tests', () => {
   });
 
   it('Can handle null', () => {
-    SfUI.writeMessageCallback(null);
+    SfUI.writeMessageCallback(null as unknown as string);
     SfUI.writeMessageCallback('');
   });
 
   it('default Works', async () => {
     const actual = 'test-message';
-    let expected: string = null;
+    let expected: string = null as unknown as string;
     SfUI.writeMessageCallback = (message: string) => {
       expected = message;
     };

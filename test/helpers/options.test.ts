@@ -47,7 +47,7 @@ describe('Options Tests', () => {
       // It writes the file
       expect(await Utils.pathExists(optionsPath)).is.true;
 
-      options = await OptionsFactory.get(TestOptions, optionsPath);
+      options = (await OptionsFactory.get(TestOptions, optionsPath))!;
       // It contains default data
       expect(options).to.not.be.null;
       expect(options.isCurrentVersion).to.be.true;
@@ -61,7 +61,7 @@ describe('Options Tests', () => {
       // It writes the file
       expect(await Utils.pathExists(optionsPath)).is.true;
 
-      options = await OptionsFactory.get(TestOptions, optionsPath);
+      options = (await OptionsFactory.get(TestOptions, optionsPath))!;
       // It contains default data
       expect(options).to.not.be.null;
       expect(options.isCurrentVersion).to.be.true;
@@ -76,7 +76,7 @@ describe('Options Tests', () => {
       expect(await Utils.pathExists(optionsPath)).is.true;
       const optionsSettings = new OptionsSettings();
       optionsSettings.ignoreVersion = true;
-      options = await OptionsFactory.get(TestOptions, optionsPath, optionsSettings);
+      options = (await OptionsFactory.get(TestOptions, optionsPath, optionsSettings))!;
       // It contains default data
       expect(options).to.not.be.null;
       expect(options.isCurrentVersion).to.be.false;
@@ -95,8 +95,8 @@ describe('Options Tests', () => {
 
       // It contains default data
       expect(options).to.not.be.null;
-      expect(options.outputDefMap).to.be.instanceOf(Map);
-      expect(options.outputDefMap.size).to.not.equal(0);
+      expect(options!.outputDefMap).to.be.instanceOf(Map);
+      expect(options!.outputDefMap.size).to.not.equal(0);
     });
   });
   describe('XPathOptions Tests', () => {
@@ -108,8 +108,8 @@ describe('Options Tests', () => {
 
       // It contains default data
       expect(options).to.not.be.null;
-      expect(options.rules).to.be.instanceOf(Map);
-      expect(options.rules.size).to.not.equal(0);
+      expect(options!.rules).to.be.instanceOf(Map);
+      expect(options!.rules.size).to.not.equal(0);
 
       options = new XPathOptions();
       await options.load(optionsPath);
@@ -121,7 +121,7 @@ describe('Options Tests', () => {
   });
   describe('UnmaskOptions Tests', () => {
     it('Creates New Object & File', async () => {
-      const options: UnmaskOptions = await OptionsFactory.get(UnmaskOptions, optionsPath);
+      const options: UnmaskOptions = (await OptionsFactory.get(UnmaskOptions, optionsPath))!;
       expect(options.userQuery).to.not.be.undefined;
       expect(options.userQuery.length).to.not.equal(0);
 
@@ -139,32 +139,32 @@ describe('Options Tests', () => {
     });
     it('Can handle null file', async () => {
       const options = new TestOptions();
-      await options.load(null);
-      expect(await options.load(null)).to.not.be.null;
+      await options.load(null as unknown as string | undefined);
+      expect(await options.load(null as unknown as string | undefined)).to.not.be.null;
     });
     it('Can handle null file', async () => {
       const options = await OptionsFactory.get(UnmaskOptions, optionsPath);
       try {
-        await options.save(null);
+        await options!.save(null as unknown as string);
         expect.fail();
       } catch (err) {
-        expect(err.message).to.contain('The optionsPath argument cannot be null.');
+        expect((err as Error).message).to.contain('The optionsPath argument cannot be null.');
       }
     });
     it('Updates File', async () => {
       const options = await OptionsFactory.get(UnmaskOptions, optionsPath);
-      expect(options.userQuery).to.not.be.undefined;
-      expect(options.userQuery.length).to.not.equal(0);
+      expect(options!.userQuery).to.not.be.undefined;
+      expect(options!.userQuery.length).to.not.equal(0);
 
       // It writes the file
       expect(await Utils.pathExists(optionsPath)).is.true;
 
-      options.userQuery = 'MJM';
-      options.version = 5;
-      await options.save(optionsPath);
+      options!.userQuery = 'MJM';
+      options!.version = 5;
+      await options!.save(optionsPath);
 
       const options1 = await OptionsFactory.get(UnmaskOptions, optionsPath);
-      expect(options1.userQuery).to.equal('MJM');
+      expect(options1!.userQuery).to.equal('MJM');
     });
   });
   describe('DeltaOptions Tests', () => {

@@ -13,68 +13,68 @@ describe('SchemaOptions Tests', () => {
     const testOptions = await OptionsFactory.get(SchemaOptions);
     // It contains default data
     expect(testOptions).is.not.null;
-    expect(testOptions.outputDefMap).is.not.null;
-    for (const [name, outputDefs] of testOptions.outputDefMap) {
+    expect(testOptions!.outputDefMap).is.not.null;
+    for (const [name, outputDefs] of testOptions!.outputDefMap) {
       expect(name).is.not.null;
       expect(outputDefs).is.not.null;
       expect(outputDefs.length).to.not.equal(0);
     }
-    expect(testOptions.excludeFieldIfTrueFilter).to.equal('');
+    expect(testOptions!.excludeFieldIfTrueFilter).to.equal('');
   });
   describe('getDynamicCode Tests', () => {
     it('Works without outputDefs', async () => {
       const testOptions = await OptionsFactory.get(SchemaOptions);
-      testOptions.outputDefMap = new Map<string, string[]>();
-      const dynamicCode = testOptions.getDynamicCode();
+      testOptions!.outputDefMap = new Map<string, string[]>();
+      const dynamicCode = testOptions!.getDynamicCode();
       expect(dynamicCode).is.not.null;
       expect(dynamicCode).to.equal('main(); function main() { const row=[];return row; }');
     });
     it('Works with outputDefs', async () => {
       const testOptions = await OptionsFactory.get(SchemaOptions);
-      const dynamicCode = testOptions.getDynamicCode('fields');
+      const dynamicCode = testOptions!.getDynamicCode('fields');
 
       expect(dynamicCode).is.not.null;
       expect(dynamicCode).to.contain('main(); function main() { const row=[];');
-      expect(dynamicCode).to.not.contain(`if( ${testOptions.excludeFieldIfTrueFilter} ) { return []; } `);
+      expect(dynamicCode).to.not.contain(`if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `);
 
-      const recordTypeInfosDynamicCode = testOptions.getDynamicCode('recordTypeInfos');
+      const recordTypeInfosDynamicCode = testOptions!.getDynamicCode('recordTypeInfos');
       expect(recordTypeInfosDynamicCode).is.not.null;
       expect(recordTypeInfosDynamicCode).to.contain('main(); function main() { const row=[];');
       expect(recordTypeInfosDynamicCode).to.not.contain(
-        `if( ${testOptions.excludeFieldIfTrueFilter} ) { return []; } `
+        `if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `
       );
 
-      const childObjectDynamicCode = testOptions.getDynamicCode('childRelationships');
+      const childObjectDynamicCode = testOptions!.getDynamicCode('childRelationships');
       expect(childObjectDynamicCode).is.not.null;
       expect(childObjectDynamicCode).to.contain('main(); function main() { const row=[];');
-      expect(childObjectDynamicCode).to.not.contain(`if( ${testOptions.excludeFieldIfTrueFilter} ) { return []; } `);
+      expect(childObjectDynamicCode).to.not.contain(`if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `);
 
-      for (const outputDef of testOptions.outputDefMap.get('fields')) {
+      for (const outputDef of testOptions!.outputDefMap.get('fields')!) {
         if (!outputDef.includes(SchemaUtils.ENTITY_DEFINITION)) {
           expect(dynamicCode).to.contain(`row.push(${outputDef.split('|')[1]});`);
         }
       }
 
-      for (const outputDef of testOptions.outputDefMap.get('recordTypeInfos')) {
+      for (const outputDef of testOptions!.outputDefMap.get('recordTypeInfos')!) {
         expect(recordTypeInfosDynamicCode).to.contain(`row.push(${outputDef.split('|')[1]});`);
       }
 
-      for (const outputDef of testOptions.outputDefMap.get('childRelationships')) {
+      for (const outputDef of testOptions!.outputDefMap.get('childRelationships')!) {
         const field = outputDef.split('|')[1];
         expect(childObjectDynamicCode).to.contain(`row.push(${field});`);
       }
     });
     it('Works with excludeFieldIfTrueFilter', async () => {
       const testOptions = await OptionsFactory.get(SchemaOptions);
-      testOptions.excludeFieldIfTrueFilter = 'item.name == "mjm"';
-      const dynamicCode = testOptions.getDynamicCode('fields');
+      testOptions!.excludeFieldIfTrueFilter = 'item.name == "mjm"';
+      const dynamicCode = testOptions!.getDynamicCode('fields');
 
       expect(dynamicCode).is.not.null;
       expect(dynamicCode).to.contain('main(); function main() { const row=[];');
 
-      expect(dynamicCode).to.contain(`if( ${testOptions.excludeFieldIfTrueFilter} ) { return []; } `);
+      expect(dynamicCode).to.contain(`if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `);
 
-      for (const outputDef of testOptions.outputDefMap.get('fields')) {
+      for (const outputDef of testOptions!.outputDefMap.get('fields')!) {
         if (!outputDef.includes(SchemaUtils.ENTITY_DEFINITION)) {
           expect(dynamicCode).to.contain(`row.push(${outputDef.split('|')[1]});`);
         }
@@ -82,7 +82,7 @@ describe('SchemaOptions Tests', () => {
     });
     it('Handles Nulls', async () => {
       const schemaOptions = new SchemaOptions();
-      expect(await schemaOptions.load(null)).to.be.undefined;
+      expect(await schemaOptions.load(null as unknown as string | undefined)).to.be.undefined;
     });
     it('Loads options', async () => {
       const schemaOptions = new SchemaOptions();
@@ -93,7 +93,7 @@ describe('SchemaOptions Tests', () => {
     });
     it('Loads options (fields)', async () => {
       const schemaOptions = new SchemaOptions();
-      await schemaOptions.load(null);
+      await schemaOptions.load(null as unknown as string | undefined);
       schemaOptions.outputDefMap.set('fields', [
         `SchemaName|${SchemaUtils.CONTEXT_SCHEMA}.name`,
         `FieldName|${SchemaUtils.CONTEXT_FIELD}.name`,
@@ -117,7 +117,7 @@ describe('SchemaOptions Tests', () => {
     });
     it('Loads options (recordTypeInfos)', async () => {
       const schemaOptions = new SchemaOptions();
-      await schemaOptions.load(null);
+      await schemaOptions.load(null as unknown as string | undefined);
       schemaOptions.outputDefMap.set('recordTypeInfos', [
         `SObjectName|${SchemaUtils.CONTEXT_SCHEMA}.name`,
         `RecordTypeName|${SchemaUtils.CONTEXT_FIELD}.name`,
@@ -142,7 +142,7 @@ describe('SchemaOptions Tests', () => {
       ]);
       await schemaOptions.save(optionsPath);
 
-      schemaOptions = await OptionsFactory.get(SchemaOptions, optionsPath);
+      schemaOptions = (await OptionsFactory.get(SchemaOptions, optionsPath))!;
       // It contains default data
       expect(schemaOptions).is.not.null;
     });
@@ -206,11 +206,11 @@ describe('SchemaOptions Tests', () => {
       await options.save(gapsPath);
 
       const loaded = await OptionsFactory.get(SchemaOptions, gapsPath);
-      expect(loaded.excludeCustomObjectNames).to.deep.equal(['Skip__c']);
-      expect(loaded.includeCustomObjectNames).to.deep.equal(['Keep__c']);
-      expect(loaded.excludeFieldIfTrueFilter).to.equal('field.custom');
-      expect(loaded.includeValidationRules).to.be.true;
-      expect(Array.from(loaded.outputDefMap.entries())).to.deep.equal([['s', ['A|field.name']]]);
+      expect(loaded!.excludeCustomObjectNames).to.deep.equal(['Skip__c']);
+      expect(loaded!.includeCustomObjectNames).to.deep.equal(['Keep__c']);
+      expect(loaded!.excludeFieldIfTrueFilter).to.equal('field.custom');
+      expect(loaded!.includeValidationRules).to.be.true;
+      expect(Array.from(loaded!.outputDefMap.entries())).to.deep.equal([['s', ['A|field.name']]]);
     });
 
     it('serializes unset values as empty defaults', async () => {

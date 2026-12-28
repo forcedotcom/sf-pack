@@ -32,7 +32,7 @@ describe('schema template command Tests', () => {
   const reportPath = path.join(outDir, 'tpl.csv');
   let mockOrg: MockOrg;
 
-  const readCsv = async (file: string): Promise<string> => Utils.readFile(file);
+  const readCsv = async (file: string): Promise<string> => (await Utils.readFile(file))!;
 
   beforeEach(async () => {
     await Utils.mkDirPath(outDir);
@@ -135,7 +135,7 @@ describe('schema template command Tests', () => {
     const csv = await readCsv(path.join(outDir, 'tpl.Account.csv'));
     expect(csv.split(/\r?\n/)[0]).to.equal('"Contact Email","Account ID","Account Name"');
 
-    const saved = JSON.parse(await Utils.readFile(optionsFile));
+    const saved = JSON.parse((await Utils.readFile(optionsFile))!);
     expect(saved.excludeRules).to.deep.equal([['type', 'picklist']]);
   });
 
@@ -147,7 +147,7 @@ describe('schema template command Tests', () => {
 
     expect(warnings).to.deep.equal([]);
     expect(exitCode).to.equal(0);
-    const saved = JSON.parse(await Utils.readFile(optionsFile));
+    const saved = JSON.parse((await Utils.readFile(optionsFile))!);
     expect(saved.excludeRules).to.deep.equal([['createable', false]]);
   });
 });

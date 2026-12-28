@@ -68,7 +68,7 @@ export default class Access extends CommandBase {
           appAccessByAppLabel.set(label, []);
         }
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        appAccessByAppLabel.get(label).push(...permissionSetAssignments);
+        appAccessByAppLabel.get(label)?.push(...permissionSetAssignments);
       }
     }
     return appAccessByAppLabel;
@@ -76,33 +76,33 @@ export default class Access extends CommandBase {
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Access);
-    let apps: string[] = null;
+    let apps: string[] | null = null;
     if (flags.appList) {
       apps = flags.appList.split(',');
     }
 
     this.UX.log('Getting PermissionSets...');
     const query3 = 'SELECT Id, Label FROM PermissionSet';
-    const permissionSets = await SfQuery.queryOrg(this.org, query3);
+    const permissionSets = await SfQuery.queryOrg(this.requiredOrg, query3);
     const permissionSetMap = new Map<string, any>();
     for (const permissionSet of permissionSets) {
-      permissionSetMap.set(permissionSet.Id, permissionSet);
+      permissionSetMap.set(permissionSet.Id as string, permissionSet);
     }
 
     let query = 'SELECT Id, ApplicationId, Name, Label FROM AppMenuItem';
-    if (apps?.length > 0) {
+    if (apps && apps.length > 0) {
       const appsFilter = `'${apps.join("','")}'`;
       query += ` WHERE Label IN (${appsFilter})`;
       this.UX.log(`Getting Specific App Access: ${appsFilter}`);
     } else {
       this.UX.log('Getting All App Access');
     }
-    const appMenuItems = await SfQuery.queryOrg(this.org, query);
+    const appMenuItems = await SfQuery.queryOrg(this.requiredOrg, query);
 
     const getSetupEntityAccessCallBack = async (id: string, label: string): Promise<Record[]> => {
       this.UX.log(`Getting permissions for App: ${label}<${id}>`);
       const results = await SfQuery.queryOrg(
-        this.org,
+        this.requiredOrg,
         'SELECT Id, SetupEntityId, ParentId ' +
           'FROM SetupEntityAccess ' +
           `WHERE SetupEntityType = 'TabSet' AND SetupEntityId = '${id}'`
@@ -113,7 +113,7 @@ export default class Access extends CommandBase {
     const getPermissionSetAssignmentCallback = async (id: string, label: string): Promise<any[]> => {
       this.UX.log(`Getting Users for PermissionSet: ${label}<${id}>`);
       const results = await SfQuery.queryOrg(
-        this.org,
+        this.requiredOrg,
         'SELECT Id, PermissionSetId, PermissionSet.Label, PermissionSet.ProfileId, ' +
           'PermissionSet.Profile.Name, AssigneeId, Assignee.Username, ExpirationDate ' +
           'FROM PermissionSetAssignment ' +
@@ -132,7 +132,7 @@ export default class Access extends CommandBase {
     // create a workbook with a Tab for each App
     const workbookMap = new Map<string, string[][]>();
     try {
-      const reportPath = path.resolve(flags.report as string || Access.defaultReportPath).replace(/\{ORG\}/, this.orgAlias);
+      const reportPath = path.resolve(flags.report as string || Access.defaultReportPath).replace(/\{ORG\}/, this.orgAlias ?? '');
       this.UX.log(`Writing Report: ${reportPath}`);
       for (const appLabel of appAccessByAppLabel.keys()) {
         const sheet: string[][] = [
@@ -146,7 +146,7 @@ export default class Access extends CommandBase {
             'Expiration Date',
           ],
         ];
-        for (const permissionSetAssignment of appAccessByAppLabel.get(appLabel)) {
+        for (const permissionSetAssignment of appAccessByAppLabel.get(appLabel) ?? []) {
           sheet.push([
             permissionSetAssignment.Assignee?.Username as string,
             permissionSetAssignment.AssigneeId as string,
@@ -161,7 +161,7 @@ export default class Access extends CommandBase {
       }
       Office.writeXlxsWorkbook(workbookMap, reportPath);
     } catch (err) {
-      this.UX.log('Error Writing XLSX Report: ' + JSON.stringify(err.message));
+      this.UX.log('Error Writing XLSX Report: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       this.UX.log('Report: ' + JSON.stringify(Object.fromEntries(workbookMap)));
       throw err;
     }

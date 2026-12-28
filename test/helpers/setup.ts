@@ -25,7 +25,7 @@ export default class Setup {
   public static md5FilePath = Setup.getTmpPath('md5.tmp.txt');
   public static gitFilePath = Setup.getTmpPath('git.tmp.txt');
   
-  protected static orgUsername: string = process.env.SF_PACK_TEST_USERNAME ?? null;
+  protected static orgUsername: string = process.env.SF_PACK_TEST_USERNAME ?? '';
 
   public static get username(): string {
     return Setup.orgUsername;
@@ -37,7 +37,7 @@ export default class Setup {
 
   public static async org(): Promise<Org> {
     if (!Setup.username) {
-      return null;
+      return null as unknown as Org;
     }
     const org = await Org.create({ aliasOrUsername: Setup.username });
     return org;
@@ -103,6 +103,6 @@ export default class Setup {
 
   public static async loadDescribeSObjectResult(jsonFilePath: string): Promise<DescribeSObjectResult> {
     const json = await Utils.readFile(jsonFilePath);
-    return JSON.parse(json) as DescribeSObjectResult;
+    return JSON.parse(json!) as DescribeSObjectResult;
   }
 }

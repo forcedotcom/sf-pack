@@ -44,9 +44,9 @@ export class SfClient {
 
   private headers: any = null;
   private org: Org;
-  private apiVersion: string = null;
-  private accessToken: string = null;
-  private instanceUrl: string = null;
+  private apiVersion: string | null = null;
+  private accessToken: string | undefined;
+  private instanceUrl: string | undefined;
 
   public constructor(org: Org) {
     if (!org) {
@@ -71,19 +71,23 @@ export class SfClient {
       throw new Error('unable to refresh auth for org', { cause: error });
     }
     const fields = await SfTasks.getOrgInfo(this.org);
+    if (!fields?.instanceUrl) {
+      throw new Error('unable to read the instance url for org');
+    }
 
     this.accessToken = fields.accessToken;
     this.instanceUrl = fields.instanceUrl;
 
     this.headers = {
-      Authorization: `Bearer ${this.accessToken}`,
+      Authorization: `Bearer ${String(this.accessToken)}`,
       Host: this.instanceUrl.split('//')[1],
     };
   }
 
   public async getInstanceUrl(forceRefresh: boolean): Promise<string> {
     await this.initialize(forceRefresh);
-    return this.instanceUrl;
+    // initialize always sets the instance url (or throws)
+    return this.instanceUrl as string;
   }
 
   public setApiVersion(apiVersion: number): void {
@@ -118,7 +122,7 @@ export class SfClient {
     if (!id) {
       throw new Error('id parameter is required.');
     }
-    const result = await this.doInternalById(RestAction.GET, metaDataType, id, null, apiKind);
+    const result = await this.doInternalById(RestAction.GET, metaDataType, id, undefined, apiKind);
     if (result.isError) {
       result.throw();
     }
@@ -136,7 +140,7 @@ export class SfClient {
     if (!ids) {
       throw new Error('ids parameter is required.');
     }
-    for await (const result of this.doInternalByIds(RestAction.GET, metaDataType, ids, null, apiKind)) {
+    for await (const result of this.doInternalByIds(RestAction.GET, metaDataType, ids, undefined, apiKind)) {
       if (result.isError) {
         result.throw();
       }
@@ -230,12 +234,12 @@ export class SfClient {
     const form = new FormData();
     const formContent = JSON.stringify(objectRecord);
 
-    const metaName = SfClient.metaDataInfo[objectName].MetaName as string;
+    const metaName = SfClient.metaDataInfo[objectName as keyof typeof SfClient.metaDataInfo].MetaName;
     form.append(metaName, formContent, {
       contentType: Constants.MIME_JSON,
     });
 
-    const dataName = SfClient.metaDataInfo[objectName].DataName as string;
+    const dataName = SfClient.metaDataInfo[objectName as keyof typeof SfClient.metaDataInfo].DataName;
     const data = fs.createReadStream(filePath);
     form.append(dataName, data, {
       filename: fileName,
@@ -247,7 +251,7 @@ export class SfClient {
       RestAction.POST,
       uri,
       form,
-      form.getHeaders({ Authorization: `Bearer ${this.accessToken}` }),
+      form.getHeaders({ Authorization: `Bearer ${String(this.accessToken)}` }),
       [200, 201]
     );
 
@@ -261,7 +265,7 @@ export class SfClient {
   public async *do(
     action: RestAction,
     metaDataType: string,
-    records: any[] = null,
+    records: any[] | null = null,
     recordIdField: string = SfClient.defaultIdField,
     apiKind: ApiKind = ApiKind.DEFAULT,
     validStatusCodes = [200]
@@ -310,7 +314,8 @@ export class SfClient {
       validStatusCodes,
       isFollowRedirects
     );
-    return result;
+    // action and uri are validated above, so getRestResult always returns a result
+    return result as RestResult;
   }
 
   public async doComposite(
@@ -331,7 +336,7 @@ export class SfClient {
 
   public async getMaxApiVersion(): Promise<string> {
     await this.initialize(false);
-    const result = await this.handleResponse(RestAction.GET, `${this.instanceUrl}/services/data`);
+    const result = await this.handleResponse(RestAction.GET, `${String(this.instanceUrl)}/services/data`);
 
     return result.body[result.body.length - 1].version as string;
   }
@@ -355,7 +360,7 @@ export class SfClient {
     if (!this.apiVersion) {
       this.apiVersion = await this.getMaxApiVersion();
     }
-    const uri = `${this.instanceUrl}/services/data/v${this.apiVersion}/${apiKind}`;
+    const uri = `${String(this.instanceUrl)}/services/data/v${this.apiVersion}/${apiKind}`;
     // switch (apiKind) {
     //   case ApiKind.TOOLING:
     //   case ApiKind.COMPOSITE:
@@ -369,7 +374,7 @@ export class SfClient {
     return uri;
   }
 
-  public async getUri( metaDataType: string = null, id: string = null, apiKind: ApiKind = ApiKind.DEFAULT ): Promise<string> {
+  public async getUri( metaDataType: string | null = null, id: string | null = null, apiKind: ApiKind = ApiKind.DEFAULT ): Promise<string> {
     let uri = await this.getBaseUri(apiKind);
     uri += 'sobjects/';
     if (metaDataType) {
@@ -388,7 +393,7 @@ export class SfClient {
 
   private async doInternal(
     action: RestAction = RestAction.GET,
-    metaDataType: string = null,
+    metaDataType: string | null = null,
     record: any = null,
     apiKind: ApiKind = ApiKind.DEFAULT,
     validStatusCodes?: number[]
@@ -400,7 +405,7 @@ export class SfClient {
 
   private async *doInternalByIds(
     action: RestAction = RestAction.GET,
-    metaDataType: string = null,
+    metaDataType: string | null = null,
     records: any[],
     recordIdField: string = SfClient.defaultIdField,
     apiKind: ApiKind = ApiKind.DEFAULT,
@@ -414,13 +419,13 @@ export class SfClient {
 
   private async doInternalById(
     action: RestAction = RestAction.GET,
-    metaDataType: string = null,
+    metaDataType: string | null = null,
     record: any,
     recordIdField: string = SfClient.defaultIdField,
     apiKind: ApiKind = ApiKind.DEFAULT,
     validStatusCodes?: number[]
   ): Promise<RestResult> {
-    let id: string = null;
+    let id: string | null = null;
     if (apiKind !== ApiKind.COMPOSITE && record) {
       id = Utils.getFieldValue(record, recordIdField, true);
       // Delete the id field as SFDC API returns BAD_REQUEST if the object has an ID
@@ -439,6 +444,7 @@ export class SfClient {
     validStatusCodes?: number[]
   ): Promise<RestResult> {
     const result = await Utils.getRestResult(action, uri, record, this.headers, validStatusCodes);
-    return result;
+    // action and uri are always supplied by the callers, so getRestResult always returns a result
+    return result as RestResult;
   }
 }

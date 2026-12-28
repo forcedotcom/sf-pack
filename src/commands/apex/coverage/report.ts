@@ -36,7 +36,7 @@ export default class Report extends CommandBase {
 
     const waitCountMaxSeconds = (flags.wait || Report.defaultJobStatusWaitMax) * 60;
     let recordCount = 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.org, null, waitCountMaxSeconds)) {
+    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, null, waitCountMaxSeconds)) {
       if (recordCount === 0) {
         break;
       }
@@ -48,12 +48,15 @@ export default class Report extends CommandBase {
     // Get Code Coverage Report
     this.UX.log('Getting Code Coverage Report Data.');
 
-    const codeCoverage = await SfQuery.getCodeCoverage(this.org);
+    const codeCoverage = await SfQuery.getCodeCoverage(this.requiredOrg);
+    if (!codeCoverage) {
+      this.raiseError('Unable to retrieve the Code Coverage data.');
+    }
     codeCoverage.calculateCodeCoverage();
     const workbookMap = new Map<string, string[][]>();
 
     // Code Coverage
-    workbookMap.set(`${this.orgAlias} Code Coverage`, [
+    workbookMap.set(`${this.orgAlias as string} Code Coverage`, [
       ['Total Classes', 'Total Lines', 'Total Covered', 'Total Uncovered', 'Total % Covered'],
       [
         `${codeCoverage.codeCoverage.length}`,
@@ -79,7 +82,7 @@ export default class Report extends CommandBase {
     // Check Apex Test Failures
     const today = `${new Date().toJSON().slice(0, 10)}T00:00:00.000Z`;
     const query = `SELECT ApexClass.Name, AsyncApexJobId, ApexTestRunResultId, Message, MethodName, StackTrace, TestTimestamp FROM ApexTestResult WHERE SystemModstamp >= ${today} AND Outcome='Fail' ORDER BY ApexClass.Name, MethodName, SystemModstamp ASC`;
-    const records = await SfQuery.queryOrg(this.org, query);
+    const records = await SfQuery.queryOrg(this.requiredOrg, query);
 
     sheetData = [
       [
@@ -105,7 +108,7 @@ export default class Report extends CommandBase {
     }
     workbookMap.set('Apex Test Failures', sheetData);
 
-    const reportPath: string = flags.report || Report.defaultReportPath.replace(/\{ORG\}/, this.orgAlias);
+    const reportPath: string = flags.report || Report.defaultReportPath.replace(/\{ORG\}/, this.orgAlias ?? '');
     Office.writeXlxsWorkbook(workbookMap, reportPath);
     this.UX.log(`${reportPath} written.`);
   }

@@ -37,7 +37,7 @@ export declare enum IOItem {
     Unknown = "Unknown"
 }
 export declare class RestResult {
-    id: string | undefined;
+    id: string | null | undefined;
     code: number | undefined;
     body: any;
     isError: boolean;
@@ -77,10 +77,10 @@ export default class Utils {
     static mkDirPath(destination: string, hasFileName?: boolean): Promise<void>;
     static copyFile(source: string, destination: string): Promise<void>;
     static sortArray(array: any[]): any[];
-    static selectXPath(xml: string, xPaths: string[]): Map<string, string[]> | undefined;
+    static selectXPath(xml: string, xPaths: string[]): Map<string, string[] | null> | undefined;
     static deleteFile(filePath: string): Promise<boolean>;
     static sleep(sleepMilliseconds?: number): Promise<void>;
-    static getFieldValues(records: any[], fieldName?: string, mustHaveValue?: boolean): string[] | undefined;
+    static getFieldValues(records: any[], fieldName?: string, mustHaveValue?: boolean): Array<string | null> | undefined;
     static getFieldValue(record: any, fieldName?: string, mustHaveValue?: boolean): string | null;
     static unmaskEmail(email: string, mask?: string): string | undefined;
     static writeObjectToXml(metadata: any, xmlOptions?: xml2js.BuilderOptions): string | undefined;

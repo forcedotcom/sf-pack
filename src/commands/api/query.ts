@@ -24,7 +24,7 @@ export default class Query extends CommandBase {
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Query);
     const soql = flags.query as string;
-    const sfClient = new SfClient(this.org);
+    const sfClient = new SfClient(this.requiredOrg);
 
     const response: RestResult = await sfClient.query(soql);
     if(response.code !== 200) {

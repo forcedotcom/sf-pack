@@ -4,8 +4,6 @@
     "outDir": "lib",
     "rootDir": "src",
     "skipLibCheck": true,
-    // TypeScript 6 defaults strict to true; this code base was written without strict checks
-    "strict": false,
     // TypeScript 6 no longer auto-includes every @types package
     "types": ["node"]
   },

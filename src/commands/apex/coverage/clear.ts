@@ -35,7 +35,7 @@ export default class Clear extends CommandBase {
 
     // Wait (without a time limit, as before) for running tests to finish before clearing
     let recordCount = 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.org, null, 0)) {
+    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, null, 0)) {
       if (recordCount === 0) {
         break;
       }
@@ -56,11 +56,11 @@ export default class Clear extends CommandBase {
     this.UX.log('Clearing Code Coverage Data.');
     for (const metaDataType of metaDataTypes) {
       const query = `SELECT Id FROM ${metaDataType} ${whereClause}`;
-      const records = await SfQuery.queryOrg(this.org, query, true);
+      const records = await SfQuery.queryOrg(this.requiredOrg, query, true);
       if (records && records.length > 0) {
         this.UX.log(`Clearing ${records.length} ${metaDataType} records...`);
         let counter = 0;
-        const sfClient = new SfClient(this.org);
+        const sfClient = new SfClient(this.requiredOrg);
         for await (const result of sfClient.do(RestAction.DELETE, metaDataType, records, 'Id', ApiKind.TOOLING, [
           NO_CONTENT_CODE,
         ])) {

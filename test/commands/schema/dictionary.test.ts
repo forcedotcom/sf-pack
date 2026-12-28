@@ -138,7 +138,7 @@ describe('schema dictionary command Tests', () => {
     ]);
     // the intermediate file is removed and the options file is rewritten
     expect(await Utils.pathExists(tmpSchemaFile())).to.be.false;
-    expect(JSON.parse(await Utils.readFile(optionsFile)).outputDefMap).to.deep.equal([['fields', fieldDefs]]);
+    expect(JSON.parse((await Utils.readFile(optionsFile))!).outputDefMap).to.deep.equal([['fields', fieldDefs]]);
   });
 
   it('gets the object names from the org (filtering namespaces and exclusions) when the options list none', async () => {

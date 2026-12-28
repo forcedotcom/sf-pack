@@ -39,7 +39,7 @@ export default class Execute extends CommandBase {
     // A limit of <= 0 means no limit to waitForApexTests, so a single check uses a 1 second limit
     const preCheckSeconds = flags.wait === 0 ? 1 : totalSeconds;
     let recordCount = 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.org, null, preCheckSeconds)) {
+    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, null, preCheckSeconds)) {
       if (recordCount === 0) {
         break;
       }
@@ -49,7 +49,10 @@ export default class Execute extends CommandBase {
     }
 
     // Execute tests (with CodeCoverage) ?
-    const results = await SfTasks.enqueueApexTests(this.org, [], true);
+    const results = await SfTasks.enqueueApexTests(this.requiredOrg, [], true);
+    if (!results) {
+      this.raiseError('Unable to queue Apex Test(s).');
+    }
     if (results.isError) {
       // The DailyAsyncApexTests limit might have been reached
       if (results.code === 500) {
@@ -68,7 +71,7 @@ export default class Execute extends CommandBase {
     // Unlimited (0) unless a total was given, in which case only the time left after the pre-check (at least 1 second)
     const waitCountMaxSeconds =
       totalSeconds > 0 ? Math.max(1, Math.floor(totalSeconds - (Date.now() - startTime) / 1000)) : 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.org, results.body as string, waitCountMaxSeconds)) {
+    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, results.body as string, waitCountMaxSeconds)) {
       if (recordCount === 0) {
         break;
       }

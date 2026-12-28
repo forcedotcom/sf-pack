@@ -24,12 +24,6 @@ export default [
 
       // would need a bunch of refactoring
       complexity: 0,
-      // many helpers reject with non-Error values that callers rely on
-      '@typescript-eslint/prefer-promise-reject-errors': 0,
-      // unused catch bindings were allowed before typescript-eslint v8
-      '@typescript-eslint/no-unused-vars': ['error', { caughtErrors: 'none' }],
-      // the `null as any` style casts are only redundant while strict is off - keep them for a future strict migration
-      '@typescript-eslint/no-unnecessary-type-assertion': 0,
     },
   },
   {

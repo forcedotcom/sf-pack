@@ -27,7 +27,7 @@ export default class EventLog extends CommandBase {
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(EventLog);
     
-    let options: EventLogOptions;
+    let options: EventLogOptions | null;
     if (flags.options) {
       const optionsPath: string = flags.options;
       options = await OptionsFactory.get(EventLogOptions, optionsPath);
@@ -39,7 +39,10 @@ export default class EventLog extends CommandBase {
       await options.loadDefaults();
     }
     const soql = options.soqlQuery;
-    const sfClient = new SfClient(this.org);
+    if (!soql) {
+      this.raiseError('No SOQL query specified.');
+    }
+    const sfClient = new SfClient(this.requiredOrg);
 
     const response: RestResult = await sfClient.query(soql);
     if(response.code !== 200) {
@@ -74,6 +77,9 @@ export default class EventLog extends CommandBase {
           const result = await sfClient.getById('EventLogFile.LogFile', eventLog.Id as string);
           if(result.code !== 200) {
             throw new Error(`Error getting LogFile for Id: ${eventLog.Id}. ${JSON.stringify(result)}`);
+          }
+          if (!options.outputFolder) {
+            throw new Error('No output folder specified.');
           }
           const outFilePath: string = path.join(options.outputFolder,`${eventLog.Id}.csv`);
 

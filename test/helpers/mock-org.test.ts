@@ -44,12 +44,12 @@ describe('MockOrg Tests', () => {
     const base = await client.getBaseUri();
     expect(base).to.equal(`${mockOrg.baseUrl}/`);
     const json = await Utils.getRestResult(RestAction.GET, `${base}sobjects/Lead/describe`);
-    expect(json.body.name).to.equal('Lead');
-    expect((await Utils.getRestResult(RestAction.GET, `${base}text`)).body).to.equal('hi');
-    expect((await Utils.getRestResult(RestAction.GET, `${base}bin`)).isBinary).to.be.true;
+    expect(json!.body!.name).to.equal('Lead');
+    expect((await Utils.getRestResult(RestAction.GET, `${base}text`))!.body).to.equal('hi');
+    expect((await Utils.getRestResult(RestAction.GET, `${base}bin`))!.isBinary).to.be.true;
     const missing = await Utils.getRestResult(RestAction.GET, `${base}missing`);
-    expect(missing.isError).to.be.true;
-    expect(missing.code).to.equal(404);
+    expect(missing!.isError).to.be.true;
+    expect(missing!.code).to.equal(404);
     expect(mockOrg.restCalls.length).to.be.greaterThan(3);
 
     try {

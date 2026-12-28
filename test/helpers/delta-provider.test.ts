@@ -41,7 +41,7 @@ export class TestDeltaProvider extends DeltaProvider {
 
 describe('Delta Tests', () => {
   it('Can Handle Nulls', async () => {
-    const results = new Delta(null, null);
+    const results = new Delta(null as unknown as string, null as unknown as string);
 
     expect(results.deltaFile).to.be.null;
     expect(results.deltaKind).to.be.null;
@@ -51,10 +51,10 @@ describe('DeltaProvider Tests', () => {
   describe('fullCopyDirNames Tests', () => {
     it('Can Handle Nulls', async () => {
       const deltaOptions = await DeltaCommandBase.getDeltaOptions(config);
-      deltaOptions.fullCopyDirNames = null;
-      expect(DeltaProvider.getFullCopyPath(null, null)).is.null;
-      expect(DeltaProvider.getFullCopyPath('', null)).is.null;
-      expect(DeltaProvider.getFullCopyPath(null, deltaOptions.fullCopyDirNames)).is.null;
+      deltaOptions.fullCopyDirNames = null as unknown as string[];
+      expect(DeltaProvider.getFullCopyPath(null as unknown as string, null as unknown as string[])).is.null;
+      expect(DeltaProvider.getFullCopyPath('', null as unknown as string[])).is.null;
+      expect(DeltaProvider.getFullCopyPath(null as unknown as string, deltaOptions.fullCopyDirNames)).is.null;
     });
 
     it('Can Identify Full Copy Dir Names', async () => {
@@ -127,10 +127,10 @@ describe('DeltaProvider Tests', () => {
     it('Can Not Handle No Options', async () => {
       const provider = new TestDeltaProvider();
       try {
-        await provider.run(null);
+        await provider.run(null as unknown as DeltaOptions);
         expect.fail();
       } catch (err) {
-        expect(err.message).equals('No DeltaOptions specified.');
+        expect((err as Error).message).equals('No DeltaOptions specified.');
       }
     });
 

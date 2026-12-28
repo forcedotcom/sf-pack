@@ -51,6 +51,14 @@ export abstract class CommandBase extends SfCommand<void> {
     return this.org?.getConnection();
   }
 
+  // The target org for commands that declare the required target-org flag
+  protected get requiredOrg(): Org {
+    if (!this.org) {
+      this.raiseError(`This command requires the ${CommandBase.targetOrgFlagName} flag.`);
+    }
+    return this.org;
+  }
+
   protected get UX(): Ux {
     if(CommandBase.uxInst == null) {
       CommandBase.uxInst = new Ux({jsonEnabled: this.jsonEnabled()});
@@ -122,7 +130,7 @@ export abstract class CommandBase extends SfCommand<void> {
     }
   }
 
-  protected raiseError(message: string): void {
+  protected raiseError(message: string): never {
     throw new ConditionalError(message, false);
   }
 

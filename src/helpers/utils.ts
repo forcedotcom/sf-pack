@@ -1,4 +1,4 @@
-import { exec, ExecOptions } from 'node:child_process';
+import { exec, ExecException, ExecOptions } from 'node:child_process';
 import path from 'node:path';
 
 import { promises as fs } from 'node:fs';
@@ -62,12 +62,16 @@ export enum RestAction {
 // Default transport: the only code that knows about bent
 export const bentTransport: HttpTransport = async (action, url, data, headers, validStatusCodes) => {
   try {
-    const response = await bent(action.toString(), headers || {}, validStatusCodes)(url, data);
+    const response = await bent<bent.NodeResponse>(
+      action.toString(),
+      (headers ?? {}) as Record<string, string>,
+      ...validStatusCodes
+    )(url, data as bent.RequestBody);
     const isNoContent = response.statusCode === NO_CONTENT_CODE;
     return {
       statusCode: response.statusCode,
       headers: response.headers,
-      body: isNoContent ? undefined : Buffer.from((await response.arrayBuffer()) as ArrayBuffer),
+      body: isNoContent ? undefined : Buffer.from((await response.arrayBuffer())),
     };
   } catch (err) {
     const statusError = err as { statusCode: number; headers: Record<string, string>; message: string };
@@ -83,7 +87,7 @@ export enum IOItem {
 }
 
 export class RestResult {
-  public id: string | undefined;
+  public id: string | null | undefined;
   public code: number | undefined;
   public body: any;
   public isError = false;
@@ -105,8 +109,9 @@ export class RestResult {
   }
 
   public throw(): Error | void {
-    if (this.isError) {
-      throw this.getError();
+    const error = this.getError();
+    if (error) {
+      throw error;
     }
   }
 
@@ -115,7 +120,7 @@ export class RestResult {
   }
 
   private getError(): Error | undefined {
-    return this.isError ? new Error(`(${this.code}) ${JSON.stringify(this.body)}`) : undefined;
+    return this.isError ? new Error(`(${String(this.code)}) ${JSON.stringify(this.body)}`) : undefined;
   }
 }
 
@@ -193,7 +198,7 @@ export default class Utils {
     depth = 0
   ): AsyncGenerator<string, void, void> {
     if (!rootPath) {
-      return null;
+      return;
     }
     let fileItems;
     // If we have a wildcarded path - lets use glob
@@ -204,7 +209,7 @@ export default class Utils {
       // glob does not guarantee result order (it varies by platform/filesystem) - sort for deterministic output
       fileItems = (await glob(Utils.replaceBackslashes(rootPath))).sort();
       for (const filePath of fileItems) {
-        yield Utils.normalizePath(filePath as string);
+        yield Utils.normalizePath(filePath);
       }
       return;
     }
@@ -358,9 +363,9 @@ export default class Utils {
   }
 
   
-  public static selectXPath(xml: string, xPaths: string[]): Map<string, string[]> | undefined {
+  public static selectXPath(xml: string, xPaths: string[]): Map<string, string[] | null> | undefined {
     if (xml && xPaths && xPaths.length !== 0) {
-      const results = new Map<string, string[]>();
+      const results = new Map<string, string[] | null>();
       const doc = new DOMParser().parseFromString(xml, MIME_TYPE.XML_TEXT);
   
       for (const xp of xPaths) {
@@ -401,9 +406,9 @@ export default class Utils {
     await new Promise((resolve) => setTimeout(resolve, sleepMilliseconds));
   }
 
-  public static getFieldValues(records: any[], fieldName = 'id', mustHaveValue = false): string[] | undefined{
+  public static getFieldValues(records: any[], fieldName = 'id', mustHaveValue = false): Array<string | null> | undefined{
     if (records) {
-      const values: string[] = [];
+      const values: Array<string | null> = [];
       for (const record of records) {
         values.push(Utils.getFieldValue(record, fieldName, mustHaveValue));
       }
@@ -520,7 +525,7 @@ export default class Utils {
     do {
       const response = await Utils.httpTransport(action, tempUrl, parameter, headers, validStatusCodes || [200]);
       result = Utils.toRestResult(response);
-      tempUrl = result.redirectUrl;
+      tempUrl = result.redirectUrl as string;
     } while (isFollowRedirects && result.isRedirect);
     return result;
   }
@@ -630,7 +635,7 @@ export default class Utils {
         headers = parts;
         continue;
       }
-      const csvObj = {};
+      const csvObj: Record<string, string | null> = {};
       for (let index = 0; index < headers.length; index++) {
         const header = headers[index];
         csvObj[header] = index < parts.length ? parts[index] : null;
@@ -656,11 +661,11 @@ export default class Utils {
       return null;
     }
     return new Promise((resolve, reject) => {
-      exec(cmd, Utils.execOptions, (error: any, stdout: string) => {
+      exec(cmd, Utils.execOptions, (error: ExecException | null, stdout: string | Buffer) => {
         let response: CmdResponse = null as any;
         try {
           if (stdout && String(stdout) !== '') {
-            const strippedResult = Utils.stripANSI(stdout);
+            const strippedResult = Utils.stripANSI(String(stdout));
             // Try and parse the JSON response
             try {
               response = JSON.parse(strippedResult) as CmdResponse;
@@ -670,7 +675,7 @@ export default class Utils {
               response.result = strippedResult.split(Constants.CR);
             }
           }
-        } catch (err) {
+        } catch {
           if(!hideWarnings) {
             /* eslint-disable-next-line no-console */
             console.warn(stdout);

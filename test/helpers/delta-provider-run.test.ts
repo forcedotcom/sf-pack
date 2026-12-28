@@ -55,7 +55,7 @@ describe('DeltaProvider run behavior', () => {
   describe('getMetadataPair', () => {
     it('returns null for empty or unpaired paths', () => {
       expect(DeltaProvider.getMetadataPair('')).to.be.null;
-      expect(DeltaProvider.getMetadataPair(null)).to.be.null;
+      expect(DeltaProvider.getMetadataPair(null as unknown as string)).to.be.null;
       expect(DeltaProvider.getMetadataPair('a/b/readme.txt')).to.be.null;
       expect(DeltaProvider.getMetadataPair('a/b/Foo.object-meta.xml')).to.be.null;
     });
@@ -72,7 +72,7 @@ describe('DeltaProvider run behavior', () => {
     it('throws when no options are given', async () => {
       let message = '';
       try {
-        await new Git.gitDeltaProvider().run(null);
+        await new Git.gitDeltaProvider().run(null as unknown as DeltaOptions);
       } catch (err) {
         message = (err as Error).message;
       }
@@ -82,7 +82,7 @@ describe('DeltaProvider run behavior', () => {
     it('returns empty metrics and copies nothing when options are invalid', async () => {
       await gitLines(['M', 'a.txt']);
       const log = sinon.stub(console, 'log');
-      const metrics = await new Git.gitDeltaProvider().run(opts({ source: null }));
+      const metrics = await new Git.gitDeltaProvider().run(opts({ source: null as unknown as string }));
       expect(log.args.flat().join('\n')).to.contain('Invalid Command Options: No delta -s(ource) specified.');
       expect(metrics).to.deep.equal({ Copy: 0, Del: 0, None: 0, Ign: 0 });
       expect(await listDest()).to.deep.equal([]);
@@ -93,7 +93,7 @@ describe('DeltaProvider run behavior', () => {
       await gitLines(['M', cls]);
       const provider = new Git.gitDeltaProvider();
       provider.logFilePath = path.join(root, 'nodest.log');
-      const metrics = await provider.run(opts({ destination: null }));
+      const metrics = await provider.run(opts({ destination: null as unknown as string }));
       expect(metrics).to.deep.equal({ Copy: 0, Del: 0, None: 0, Ign: 0 });
       expect(await listDest()).to.deep.equal([]);
       expect(await fs.readFile(provider.logFilePath, 'utf8')).to.contain('No destination defined - nothing to do.');

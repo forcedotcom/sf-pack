@@ -5,13 +5,13 @@ import { SfQuery } from './sf-query.js';
 import Constants from './constants.js';
 
 export class ObjPermissionStructure {
-  public SObjectType: string;
-  public PermissionsRead: boolean;
-  public PermissionsCreate: boolean;
-  public PermissionsEdit: boolean;
-  public PermissionsDelete: boolean;
-  public PermissionsViewAllRecords: boolean;
-  public PermissionsModifyAllRecords: boolean;
+  public SObjectType!: string;
+  public PermissionsRead!: boolean;
+  public PermissionsCreate!: boolean;
+  public PermissionsEdit!: boolean;
+  public PermissionsDelete!: boolean;
+  public PermissionsViewAllRecords!: boolean;
+  public PermissionsModifyAllRecords!: boolean;
 
   public constructor(init?: Partial<ObjPermissionStructure>) {
     Object.assign(this, init);
@@ -19,9 +19,9 @@ export class ObjPermissionStructure {
 }
 
 export class FieldPermissionStructure {
-  public Field: string;
-  public PermissionsRead: boolean;
-  public PermissionsEdit: boolean;
+  public Field!: string;
+  public PermissionsRead!: boolean;
+  public PermissionsEdit!: boolean;
 
   public constructor(init?: Partial<FieldPermissionStructure>) {
     Object.assign(this, init);
@@ -29,8 +29,8 @@ export class FieldPermissionStructure {
 }
 
 export class Sobject {
-  public Name: string;
-  public Id: string;
+  public Name!: string;
+  public Id!: string;
 }
 
 export class ProfileDownload {

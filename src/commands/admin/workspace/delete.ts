@@ -32,7 +32,10 @@ export default class Delete extends CommandBase {
         usernames.push((username as string).trim());
       }
     } else {
-      const orgInfo = await SfTasks.getOrgInfo(this.org);
+      const orgInfo = await SfTasks.getOrgInfo(this.requiredOrg);
+      if (!orgInfo?.username) {
+        this.raiseError('Unable to determine the org username.');
+      }
       usernames.push(orgInfo.username);
     }
 
@@ -44,10 +47,10 @@ export default class Delete extends CommandBase {
     this.UX.log(`\t${usernames.join(',')}`);
 
     // https://help.salesforce.com/articleView?id=000332898&type=1&mode=1
-    const sfClient = new SfClient(this.org);
+    const sfClient = new SfClient(this.requiredOrg);
     for (const username of usernames) {
       const query = `SELECT Id FROM IDEWorkspace WHERE CreatedById IN (SELECT Id FROM User WHERE Username = '${username}')`;
-      const workspaceRecords = await SfQuery.queryOrg(this.org, query, true);
+      const workspaceRecords = await SfQuery.queryOrg(this.requiredOrg, query, true);
       if (!workspaceRecords || workspaceRecords.length === 0) {
         this.UX.log(`No workspaces found for user: '${username}'.`);
         continue;
@@ -63,7 +66,7 @@ export default class Delete extends CommandBase {
         )) {
           this.UX.log(`Deleted Workspace(${result.getContent() as string}) for user: '${username}'.`);
         }
-      } catch (err) {
+      } catch {
         this.gotError = true;
         this.warn(`Error Deleting Workspace(s) (${JSON.stringify(workspaceRecords)}) for user: '${username}'.`);
       }

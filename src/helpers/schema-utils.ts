@@ -7,7 +7,7 @@ export default class SchemaUtils {
   public static CONTEXT_FIELD_NAME = SchemaUtils.CONTEXT_FIELD + '.name';
   public static CONTEXT_SCHEMA = 'schema';
 
-  private static dynamicContext = {
+  private static dynamicContext: Record<string, unknown> = {
     getPicklistValues(fld: any): string[] {
       const values: string[] = [];
       if (fld.picklistValues) {
@@ -19,7 +19,7 @@ export default class SchemaUtils {
       return values;
     },
 
-    getPicklistDefaultValue(fld: any): string {
+    getPicklistDefaultValue(fld: any): string | undefined {
       if (fld.picklistValues) {
         for (const picklistValue of fld.picklistValues) {
           if (picklistValue.active && picklistValue.defaultValue) {
@@ -27,10 +27,11 @@ export default class SchemaUtils {
           }
         }
       }
+      return undefined;
     },
   };
 
-  public static *getDynamicSchemaData( schema: any, dynamicCode: string, collection: any[] ): Generator<any, void, string[]> {
+  public static *getDynamicSchemaData( schema: any, dynamicCode: string, collection: any[] ): Generator<any, void, undefined> {
     if (!schema) {
       throw new Error('The schema argument cannot be null.');
     }

@@ -189,7 +189,7 @@ describe('Profile Command Tests', () => {
 
       const filePath = permissions.get('Admin');
       expect(filePath).to.equal(path.join(outDir, Utils.tempFilesPath, 'Admin.json'));
-      const written = JSON.parse(await Utils.readFile(filePath));
+      const written = JSON.parse((await Utils.readFile(filePath!))!);
       expect(written.objectPermissions.map((o: any) => o.object)).to.deep.equal(['Account', 'Company__c']);
       expect(written.fieldPermissions).to.deep.equal([
         { field: 'Account.AccountNumber', editable: false, readable: false },
@@ -212,7 +212,7 @@ describe('Profile Command Tests', () => {
         .stubMetadata('read', json);
       const downloader = new ProfileDownload(org, ['Admin'], new Map([['Admin', '00e1']]), outDir);
       const permissions = await downloader.downloadPermissions();
-      const written = JSON.parse(await Utils.readFile(permissions.get('Admin')));
+      const written = JSON.parse((await Utils.readFile(permissions.get('Admin')!))!);
       expect(written.fieldLevelSecurities).to.have.length(2);
       expect(written.fieldPermissions).to.have.length(1);
     });

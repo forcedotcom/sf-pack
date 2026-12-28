@@ -9,12 +9,12 @@ export declare abstract class OptionsBase {
     get settings(): OptionsSettings;
     set settings(optionSettings: OptionsSettings);
     protected get currentVersion(): number;
-    load(optionsPath: string): Promise<void>;
+    load(optionsPath?: string): Promise<void>;
     save(optionsPath: string): Promise<void>;
     protected ignoreField(fieldName: string): boolean;
     protected deserialize(serializedOptionBase: string): Promise<void>;
     protected serialize(): Promise<string>;
-    protected readFile(optionsPath: string): Promise<string>;
+    protected readFile(optionsPath?: string): Promise<string | null>;
     protected setCurrentVersion(): void;
     protected abstract loadDefaults(): Promise<void>;
 }

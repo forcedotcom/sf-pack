@@ -46,21 +46,15 @@ export class DeltaOptions extends OptionsBase {
     }
   }
 
-  public loadDefaults(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        this.deltaFilePath = '';
-        this.source = '';
-        this.destination = '';
-        this.deleteReportFile = '';
-        this.forceFile = '';
-        this.ignoreFile = '';
-        this.isDryRun = false;
-        this.fullCopyDirNames = Constants.DEFAULT_COPY_DIR_LIST;
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    });
+  public async loadDefaults(): Promise<void> {
+    this.deltaFilePath = '';
+    this.source = '';
+    this.destination = '';
+    this.deleteReportFile = '';
+    this.forceFile = '';
+    this.ignoreFile = '';
+    this.isDryRun = false;
+    this.fullCopyDirNames = Constants.DEFAULT_COPY_DIR_LIST;
+    return Promise.resolve();
   }
 }

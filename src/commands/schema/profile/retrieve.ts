@@ -29,11 +29,11 @@ export default class ProfileRetrieve extends CommandBase {
     const profileList: string[] = flags.names.split(',');
 
     const packageDir = (await SfProject.default()).getDefaultDirectory();
-    if (!(await Utils.pathExists(packageDir))) {
+    if (!packageDir || !(await Utils.pathExists(packageDir))) {
       this.raiseError('No default folder found in sf-project.json file');
     }
 
-    const orgAllProfilesMap = await ProfileDownload.checkOrgProfiles(this.org);
+    const orgAllProfilesMap = await ProfileDownload.checkOrgProfiles(this.requiredOrg);
 
     const orgAllProfiles = [...orgAllProfilesMap.keys()];
 
@@ -52,7 +52,7 @@ export default class ProfileRetrieve extends CommandBase {
     }
 
     this.UX.log('Retrieving Profiles...');
-    const profileDownloader = new ProfileDownload(this.org, profileList, orgAllProfilesMap, path.join(process.cwd()));
+    const profileDownloader = new ProfileDownload(this.requiredOrg, profileList, orgAllProfilesMap, path.join(process.cwd()));
 
     // Profile Directory Path
     const profileDirPath = path.join(process.cwd(), packageDir, 'main', 'default', 'profiles');
@@ -68,11 +68,21 @@ export default class ProfileRetrieve extends CommandBase {
     const profiles = await profileDownloader.downloadPermissions();
 
     // Write files to XML
-    for (const profileName of profiles.keys()) {
-      const profileContent = await Utils.readFile(profiles.get(profileName));
+    for (const [profileName, profileFilePath] of profiles) {
+      if (!profileFilePath) {
+        this.raiseError(`No downloaded file found for profile: ${profileName}`);
+      }
+      const profileContent = await Utils.readFile(profileFilePath);
+      if (!profileContent) {
+        this.raiseError(`The downloaded file for profile is empty: ${profileName}`);
+      }
       const profileJson = JSON.parse(profileContent);
       this.UX.log(`Writing "${profileName}" profile to folder...`);
-      await ProfileDownload.writeProfileToXML(profileJson, profileByPath.get(profileName));
+      const profileXmlPath = profileByPath.get(profileName);
+      if (!profileXmlPath) {
+        this.raiseError(`No output path found for profile: ${profileName}`);
+      }
+      await ProfileDownload.writeProfileToXML(profileJson, profileXmlPath);
     }
 
     this.UX.log(`Done. Profiles stored in folder-> ${profileDirPath}`);

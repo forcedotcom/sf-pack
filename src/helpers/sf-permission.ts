@@ -10,19 +10,19 @@ export abstract class XmlPermission {
 }
 
 export abstract class Named extends XmlPermission {
-  public name: string;
+  public name!: string;
 }
 
 export abstract class MetadataDetail extends Named {
-  public label: string;
+  public label!: string;
 }
 
 export class ObjectDetail extends MetadataDetail {
-  public visibility: string;
-  public intSharingModel: string;
-  public extSharingModel: string;
+  public visibility!: string;
+  public intSharingModel!: string;
+  public extSharingModel!: string;
 
-  public static fromJson(filePath: string, json: any): ObjectDetail {
+  public static fromJson(filePath: string, json: any): ObjectDetail | null {
     if (!filePath || !json) {
       return null;
     }
@@ -50,11 +50,11 @@ export class ObjectDetail extends MetadataDetail {
 }
 
 export class FieldDetail extends MetadataDetail {
-  public type: string;
-  public description: string;
-  public encryptionScheme: string;
+  public type!: string;
+  public description!: string;
+  public encryptionScheme!: string;
 
-  public static fromJson(filePath: string, json: any): FieldDetail {
+  public static fromJson(filePath: string, json: any): FieldDetail | null {
     if (!filePath || !json) {
       return null;
     }
@@ -84,7 +84,7 @@ export class FieldDetail extends MetadataDetail {
 }
 
 export abstract class MetaDataPermission extends Named {
-  public r: boolean;
+  public r!: boolean;
 
   public toString(): string {
     let result = '';
@@ -98,9 +98,9 @@ export abstract class MetaDataPermission extends Named {
 }
 
 export class FieldPermission extends MetaDataPermission {
-  public u: boolean;
+  public u!: boolean;
 
-  public static fromJson(json: any): FieldPermission {
+  public static fromJson(json: any): FieldPermission | null {
     if (!json) {
       return null;
     }
@@ -130,7 +130,7 @@ export class FieldPermission extends MetaDataPermission {
 }
 
 export class ClassPermission extends MetaDataPermission {
-  public static fromJson(json: any): ClassPermission {
+  public static fromJson(json: any): ClassPermission | null {
     if (!json) {
       return null;
     }
@@ -150,7 +150,7 @@ export class ClassPermission extends MetaDataPermission {
 }
 
 export class UserPermission extends MetaDataPermission {
-  public static fromJson(json: any): UserPermission {
+  public static fromJson(json: any): UserPermission | null {
     if (!json) {
       return null;
     }
@@ -170,7 +170,7 @@ export class UserPermission extends MetaDataPermission {
 }
 
 export class PagePermission extends MetaDataPermission {
-  public static fromJson(json: any): PagePermission {
+  public static fromJson(json: any): PagePermission | null {
     if (!json) {
       return null;
     }
@@ -190,9 +190,9 @@ export class PagePermission extends MetaDataPermission {
 }
 
 export class LayoutAssignment extends MetaDataPermission {
-  public recordType: string;
+  public recordType!: string;
 
-  public static fromJson(json: any): LayoutAssignment {
+  public static fromJson(json: any): LayoutAssignment | null {
     if (!json) {
       return null;
     }
@@ -212,7 +212,7 @@ export class LayoutAssignment extends MetaDataPermission {
 }
 
 export abstract class DefaultablePermission extends MetaDataPermission {
-  public default: boolean;
+  public default!: boolean;
 
   public toString(): string {
     let result = super.toString();
@@ -224,7 +224,7 @@ export abstract class DefaultablePermission extends MetaDataPermission {
 }
 
 export class RecordTypePermission extends DefaultablePermission {
-  public static fromJson(json: any): RecordTypePermission {
+  public static fromJson(json: any): RecordTypePermission | null {
     if (!json) {
       return null;
     }
@@ -246,7 +246,7 @@ export class RecordTypePermission extends DefaultablePermission {
 }
 
 export class ApplicationPermission extends DefaultablePermission {
-  public static fromJson(json: any): ApplicationPermission {
+  public static fromJson(json: any): ApplicationPermission | null {
     if (!json) {
       return null;
     }
@@ -270,8 +270,8 @@ export class ApplicationPermission extends DefaultablePermission {
 export class TabPermission extends MetaDataPermission {
   private static standardPrefix = 'standard-';
 
-  public visibility: string;
-  public isStandard: boolean;
+  public visibility!: string;
+  public isStandard!: boolean;
 
   private tabVisibilityKind = {
     OFF: 'DefaultOff',
@@ -279,7 +279,7 @@ export class TabPermission extends MetaDataPermission {
     HIDDEN: 'Hidden',
   };
 
-  public static fromJson(json: any): TabPermission {
+  public static fromJson(json: any): TabPermission | null {
     if (!json) {
       return null;
     }
@@ -325,12 +325,12 @@ export class TabPermission extends MetaDataPermission {
 }
 
 export class ObjectPermission extends FieldPermission {
-  public c: boolean;
-  public d: boolean;
-  public viewAll: boolean;
-  public modAll: boolean;
+  public c!: boolean;
+  public d!: boolean;
+  public viewAll!: boolean;
+  public modAll!: boolean;
 
-  public static fromJson(json: any): ObjectPermission {
+  public static fromJson(json: any): ObjectPermission | null {
     if (!json) {
       return null;
     }
@@ -380,7 +380,7 @@ export class ObjectPermission extends FieldPermission {
 }
 
 export class PermissionSet extends Named {
-  public isProfile: boolean;
+  public isProfile!: boolean;
   public fieldPermissions: Map<string, FieldPermission>;
   public userPermissions: Map<string, UserPermission>;
   public classAccesses: Map<string, ClassPermission>;
@@ -404,7 +404,7 @@ export class PermissionSet extends Named {
     this.layoutAssignments = new Map<string, LayoutAssignment>();
   }
 
-  public static fromJson(filePath: string, json: any): PermissionSet {
+  public static fromJson(filePath: string, json: any): PermissionSet | null {
     if (!filePath || !json) {
       return null;
     }
@@ -415,43 +415,43 @@ export class PermissionSet extends Named {
     const root = json.PermissionSet || json.Profile;
 
     for (const appPerm of root.applicationVisibilities || []) {
-      const appPermission = ApplicationPermission.fromJson(appPerm);
+      const appPermission = ApplicationPermission.fromJson(appPerm)!;
       permSet.applicationVisibilities.set(appPermission.name, appPermission);
     }
 
     for (const classPerm of root.classAccesses || []) {
-      const classPermission = ClassPermission.fromJson(classPerm);
+      const classPermission = ClassPermission.fromJson(classPerm)!;
       permSet.classAccesses.set(classPermission.name, classPermission);
     }
 
     for (const fldPerm of root.fieldPermissions || []) {
-      const fieldPermission = FieldPermission.fromJson(fldPerm);
+      const fieldPermission = FieldPermission.fromJson(fldPerm)!;
       permSet.fieldPermissions.set(fieldPermission.name, fieldPermission);
     }
 
     for (const objPerm of root.objectPermissions || []) {
-      const objPermission = ObjectPermission.fromJson(objPerm);
+      const objPermission = ObjectPermission.fromJson(objPerm)!;
       permSet.objectPermissions.set(objPermission.name, objPermission);
     }
 
     for (const pagePerm of root.pageAccesses || []) {
-      const pagePermission = PagePermission.fromJson(pagePerm);
+      const pagePermission = PagePermission.fromJson(pagePerm)!;
       permSet.pageAccesses.set(pagePermission.name, pagePermission);
     }
     for (const recPerm of root.recordTypeVisibilities || []) {
-      const recPermission = RecordTypePermission.fromJson(recPerm);
+      const recPermission = RecordTypePermission.fromJson(recPerm)!;
       permSet.recordTypeVisibilities.set(recPermission.name, recPermission);
     }
     for (const tabPerm of root.tabVisibilities || []) {
-      const tabPermission = TabPermission.fromJson(tabPerm);
+      const tabPermission = TabPermission.fromJson(tabPerm)!;
       permSet.tabVisibilities.set(tabPermission.name, tabPermission);
     }
     for (const usrPerm of root.userPermissions || []) {
-      const userPermission = UserPermission.fromJson(usrPerm);
+      const userPermission = UserPermission.fromJson(usrPerm)!;
       permSet.userPermissions.set(userPermission.name, userPermission);
     }
     for (const layoutAss of root.layoutAssignments || []) {
-      const layoutAssignment = LayoutAssignment.fromJson(layoutAss);
+      const layoutAssignment = LayoutAssignment.fromJson(layoutAss)!;
       permSet.layoutAssignments.set(layoutAssignment.name, layoutAssignment);
     }
     return permSet;
@@ -474,18 +474,21 @@ export class PermissionSet extends Named {
         layoutAssignments: [],
       },
     };
+    const collections = this as unknown as Record<string, Map<string, MetaDataPermission> | undefined>;
+    const lists = xmlObj.Profile as unknown as Record<string, unknown[]>;
     for (const propertyName of Object.keys(xmlObj.Profile)) {
-      if (!this[propertyName]) {
+      const collection = collections[propertyName];
+      if (!collection) {
         continue;
       }
-      for (const perm of this[propertyName].values()) {
-        xmlObj.Profile[propertyName].push(perm.toObj());
+      for (const perm of collection.values()) {
+        lists[propertyName].push(perm.toObj());
       }
     }
     return xmlObj;
   }
 
-  public getPermissionCollection(metadataName: string): Map<string, MetaDataPermission> {
+  public getPermissionCollection(metadataName: string): Map<string, MetaDataPermission> | null {
     // const enumValue = metadataName as SfPermission;
     switch (metadataName) {
       case SfPermission.apexPage:
@@ -548,14 +551,14 @@ export class SfPermission {
     } else if (permissionSet instanceof TabPermission) {
       result += permissionSet.toString();
     } else if (permissionSet instanceof RecordTypePermission || permissionSet instanceof ApplicationPermission) {
-      result += (permissionSet as DefaultablePermission).toString();
+      result += (permissionSet).toString();
     } else if (
       permissionSet instanceof UserPermission ||
       permissionSet instanceof ClassPermission ||
       permissionSet instanceof LayoutAssignment ||
       permissionSet instanceof PagePermission
     ) {
-      result += (permissionSet as MetaDataPermission).toString();
+      result += (permissionSet).toString();
     }
     return result.length === 0 ? '' : result.trimRight();
   }

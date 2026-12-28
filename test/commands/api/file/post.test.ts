@@ -142,8 +142,8 @@ describe('api file post Tests', () => {
     expect(logs).to.include('(1) wrote: 068000000000099AAA');
     expect(mockOrg.connectionRequests).to.have.length(0);
     const post = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
-    expect(post.url).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/`);
-    expect(JSON.stringify(post.headers)).to.include('multipart/form-data');
+    expect(post!.url).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/`);
+    expect(JSON.stringify(post!.headers)).to.include('multipart/form-data');
   });
 
   it('reports a failed multipart POST', async () => {

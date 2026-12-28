@@ -15,57 +15,36 @@ export class UnmaskOptions extends OptionsBase {
   }
 
   public async deserialize(serializedOptions: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        if (!serializedOptions) {
-          resolve();
-          return;
-        }
-        const options = JSON.parse(serializedOptions);
-        const sandboxes: Map<string, string[]> = options.sandboxes;
-        if (sandboxes) {
-          this.sandboxes = new Map(sandboxes);
-        }
-        if (options.userQuery) {
-          this.userQuery = options.userQuery;
-        }
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    });
+    if (!serializedOptions) {
+      return Promise.resolve();
+    }
+    const options = JSON.parse(serializedOptions);
+    const sandboxes: Map<string, string[]> = options.sandboxes;
+    if (sandboxes) {
+      this.sandboxes = new Map(sandboxes);
+    }
+    if (options.userQuery) {
+      this.userQuery = options.userQuery;
+    }
+    return Promise.resolve();
   }
 
   public async serialize(): Promise<string> {
-    return new Promise((resolve, reject) => {
-      try {
-        resolve(
-          JSON.stringify(
-            {
-              userQuery: this.userQuery,
-              sandboxes: Array.from(this.sandboxes.entries()),
-            },
-            null,
-            SfCore.jsonSpaces
-          )
-        );
-      } catch (err) {
-        reject(err);
-      }
-    });
+    return Promise.resolve(JSON.stringify(
+      {
+        userQuery: this.userQuery,
+        sandboxes: Array.from(this.sandboxes.entries()),
+      },
+      null,
+      SfCore.jsonSpaces
+    ));
   }
 
   public async loadDefaults(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        this.userQuery = UnmaskOptions.defaultUserQuery;
-        this.sandboxes.set('SNDBX1', ['test.user@salesforce.com.sndbx1']);
-        this.sandboxes.set('SNDBX2', ['test.user@salesforce.com.sndbx2']);
-        this.sandboxes.set('SNDBX3', ['test.user@salesforce.com.sndbx3']);
-      } catch (err) {
-        reject(err);
-      }
-      resolve();
-    });
+    this.userQuery = UnmaskOptions.defaultUserQuery;
+    this.sandboxes.set('SNDBX1', ['test.user@salesforce.com.sndbx1']);
+    this.sandboxes.set('SNDBX2', ['test.user@salesforce.com.sndbx2']);
+    this.sandboxes.set('SNDBX3', ['test.user@salesforce.com.sndbx3']);
+    return Promise.resolve();
   }
 }
