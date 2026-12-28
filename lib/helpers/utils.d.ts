@@ -1,4 +1,3 @@
-import { ExecOptions } from 'node:child_process';
 import * as xml2js from 'xml2js';
 import { Logger } from '@salesforce/core';
 import { Options as CsvOptions } from 'csv-stringify';
@@ -50,10 +49,6 @@ export declare class RestResult {
     getContent(): any;
     private getError;
 }
-export declare class CmdResponse {
-    status: number | undefined;
-    result: any;
-}
 export default class Utils {
     static logger: Logger;
     static httpTransport: HttpTransport;
@@ -63,7 +58,6 @@ export default class Utils {
     };
     static tempFilesPath: string;
     static defaultXmlOptions: xml2js.BuilderOptions;
-    static execOptions: ExecOptions;
     static getFiles(folderPath: string, isRecursive?: boolean): AsyncGenerator<string, void, void>;
     static getFolders(folderPath: string, isRecursive?: boolean): AsyncGenerator<string, void, void>;
     static replaceBackslashes(pathWithBackslashes: string): string;
@@ -98,6 +92,5 @@ export default class Utils {
     static parseCSVFile(csvFilePath: string, delimiter?: string, wrapperChars?: string[]): AsyncGenerator<any, void, void>;
     static getMIMEType(filename: string): string;
     static stripANSI(input: string, onlyFirst?: boolean): string;
-    static command(cmd: string, hideWarnings?: boolean): Promise<any>;
     static writeCSVFile(csvFilePath: string, data: any[][], csvOptions?: CsvOptions): Promise<void>;
 }

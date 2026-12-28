@@ -704,26 +704,6 @@ describe('Utils Test', () => {
   });
 });
 
-describe('command Tests', () => {
-  it('Can Handle Null', async () => {
-    const results = await Utils.command(null as unknown as string);
-    expect(results).is.null;
-  });
-  it('Can Execute', async () => {
-    const results = await Utils.command(`dir ${process.cwd()}`);
-    expect(results).is.not.null;
-    expect(results).instanceOf(Array);
-  });
-  it('Can Handle bad command', async () => {
-    try {
-      await Utils.command('bogus');
-      expect.fail();
-    } catch (err) {
-      expect((err as Error).message).to.contain('Command failed: ');
-    }
-  });
-});
-
 describe('writeCSVFile Tests', () => {
   const data = [
     ['header1', 'header2'],

@@ -1,11 +1,8 @@
-import { exec, ExecException, ExecOptions } from 'node:child_process';
 import path from 'node:path';
-
 import { promises as fs } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { createWriteStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-// import reqUtils from'node:util';
 import mime from 'mime-types';
 import { DOMParser, MIME_TYPE } from '@xmldom/xmldom';
 import * as xpath from 'xpath';
@@ -124,11 +121,6 @@ export class RestResult {
   }
 }
 
-export class CmdResponse {
-  public status: number | undefined;
-  public result: any;
-}
-
 // Parses the payload by content type
 const parseBody = (response: HttpResponse, result: RestResult): void => {
   const body = response.body ?? Buffer.alloc(0);
@@ -170,8 +162,6 @@ export default class Utils {
     xmldec: { version: '1.0', encoding: 'UTF-8' },
   };
 
-  public static execOptions: ExecOptions = { env: process.env, maxBuffer: 10 * 1024 * 1024};
-  
   public static async *getFiles(folderPath: string, isRecursive = true): AsyncGenerator<string, void, void> {
     if (!folderPath) {
       return;
@@ -654,47 +644,6 @@ export default class Utils {
       '(?:(?:\\d{1,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]))',
     ].join('|');
     return input.replace(new RegExp(pattern, onlyFirst ? undefined : 'g'), '');
-  }
-
-  public static async command(cmd: string, hideWarnings = false): Promise<any> {
-    if (!cmd) {
-      return null;
-    }
-    return new Promise((resolve, reject) => {
-      exec(cmd, Utils.execOptions, (error: ExecException | null, stdout: string | Buffer) => {
-        let response: CmdResponse = null as any;
-        try {
-          if (stdout && String(stdout) !== '') {
-            const strippedResult = Utils.stripANSI(String(stdout));
-            // Try and parse the JSON response
-            try {
-              response = JSON.parse(strippedResult) as CmdResponse;
-            } catch {
-              response = new CmdResponse();
-              response.status = 0;
-              response.result = strippedResult.split(Constants.CR);
-            }
-          }
-        } catch {
-          if(!hideWarnings) {
-            /* eslint-disable-next-line no-console */
-            console.warn(stdout);
-          }
-        } finally {
-          if (!response) {
-            if (error) {
-              reject(error);
-            } else {
-              resolve(stdout);
-            }
-          } else if (response.status !== 0) {
-            reject(new Error(JSON.stringify(response)));
-          } else {
-            resolve(response.result);
-          }
-        }
-      });
-    });
   }
 
   public static async writeCSVFile(csvFilePath: string, data: any[][], csvOptions: CsvOptions = new DefaultOptions()): Promise<void> {
