@@ -90,7 +90,7 @@
     "readme": "oclif readme",
     "test": "wireit",
     "test:cover": "wireit",
-    "test:nuts": "nyc mocha \"test/**/*.nut.ts\" --file test/nuts/nut-hooks.ts --slow 4500 --timeout 600000",
+    "test:nuts": "c8 mocha \"test/**/*.nut.ts\" --file test/nuts/nut-hooks.ts --slow 4500 --timeout 600000",
     "test:only": "wireit",
     "version": "oclif readme"
   },
@@ -156,7 +156,7 @@
       ]
     },
     "test:only": {
-      "command": "nyc mocha \"test/**/*.test.ts\"",
+      "command": "c8 mocha \"test/**/*.test.ts\"",
       "env": {
         "FORCE_COLOR": "2"
       },
@@ -165,8 +165,8 @@
         "src/**/*.ts",
         "**/tsconfig.json",
         ".mocha*",
-        "!*.nut.ts",
-        ".nycrc"
+        "!**/*.nut.ts",
+        ".c8rc.json"
       ],
       "output": []
     },
@@ -180,8 +180,8 @@
         "src/**/*.ts",
         "**/tsconfig.json",
         ".mocha*",
-        "!*.nut.ts",
-        ".nycrc"
+        "!**/*.nut.ts",
+        ".c8rc.json"
       ],
       "output": []
     },

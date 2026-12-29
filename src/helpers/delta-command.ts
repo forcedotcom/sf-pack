@@ -82,6 +82,10 @@ export abstract class DeltaCommandBase extends CommandBase {
         deltaOptions.fullCopyDirNames = Constants.DEFAULT_COPY_DIR_LIST;
       }
     }
+    // --check is a dry run, even when the other settings come from an options file
+    if (flags.check) {
+      deltaOptions.isDryRun = true;
+    }
     return deltaOptions;
   }
 }

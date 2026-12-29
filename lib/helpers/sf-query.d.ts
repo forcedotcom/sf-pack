@@ -62,7 +62,7 @@ export declare class SfQuery {
     static getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[] | null>;
     static getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[] | null>;
     static getSetupEntityAccessForTypes(org: Org, setupEntityTypeNames: string[]): Promise<SfSetupEntityAccess[] | null>;
-    static queryOrg(org: Org, query: string, isToolingAPIQuery?: boolean | undefined, allRows?: boolean | undefined): Promise<Record[]>;
+    static queryOrg(org: Org, query: string, isToolingAPIQuery?: boolean | undefined, allRows?: boolean | undefined, maxFetch?: number | undefined): Promise<Record[]>;
     static getApexTestClasses(org: Org, namespacePrefixes?: string[]): Promise<SfEntity[] | null>;
     static getCodeCoverage(org: Org): Promise<SfCodeCoverage | null>;
     static getValidationRules(org: Org, includeLogic?: boolean): Promise<SfValidationRule[] | null>;

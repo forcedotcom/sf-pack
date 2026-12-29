@@ -147,6 +147,33 @@ describe('Md5DeltaProvider Tests', function () {
       expect(await fs.readFile(cmdMd5, 'utf8')).to.match(/one\.txt=[0-9a-f]{32}/);
     });
 
+    it('--check copies nothing and does not create the md5 file (dry run)', async () => {
+      const result = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '--check'], $$);
+      expect(result.error).to.be.undefined;
+      expect(result.exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.false;
+      expect(await Utils.pathExists(cmdMd5)).to.be.false;
+    });
+
+    it('--check leaves an existing md5 file unchanged', async () => {
+      await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+      const hashes = `${path.join(cmdSrc, 'one.txt')}=00000000000000000000000000000000${Constants.EOL}`;
+      await fs.writeFile(cmdMd5, hashes);
+      const result = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-c'], $$);
+      expect(result.error).to.be.undefined;
+      expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.false;
+      expect(await fs.readFile(cmdMd5, 'utf8')).to.equal(hashes);
+    });
+
+    it('without --check a modified file is copied and the md5 file is updated', async () => {
+      await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+      await fs.writeFile(cmdMd5, `${path.join(cmdSrc, 'one.txt')}=00000000000000000000000000000000${Constants.EOL}`);
+      const result = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+      expect(result.error).to.be.undefined;
+      expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.true;
+      expect(await fs.readFile(cmdMd5, 'utf8')).to.contain('c4ca4238a0b923820dcc509a6f75849b');
+    });
+
     it('copies nothing when the files match the existing md5 file', async () => {
       await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
       // md5 of '1'

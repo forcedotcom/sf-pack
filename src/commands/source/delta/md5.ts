@@ -78,8 +78,8 @@ export default class Md5 extends CommandBase {
         this.deltas.delete(del.deltaFile);
       }
 
-      // Update hash file?
-      if (hasUpdates) {
+      // Update hash file? (not on a dry run, that would consume the deltas)
+      if (hasUpdates && !this.deltaOptions.isDryRun) {
         const md5FilePath = this.deltaOptions.deltaFilePath;
         await this.logMessage('Updating hash file...', true);
         if (!(await Utils.pathExists(md5FilePath))) {

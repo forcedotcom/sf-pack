@@ -66,6 +66,19 @@ describe('DeltaCommand Tests', () => {
       expect(deltaOptions.fullCopyDirNames[2]).equals(Constants.DEFAULT_COPY_DIR_LIST[2]);
       await Utils.deleteFile(config.options);
     });
+    it('Is not a dry run by default', async () => {
+      expect((await DeltaCommandBase.getDeltaOptions(config)).isDryRun).to.be.false;
+      expect((await DeltaCommandBase.getDeltaOptions({ ...config, check: false })).isDryRun).to.be.false;
+    });
+    it('Maps the check flag to isDryRun', async () => {
+      expect((await DeltaCommandBase.getDeltaOptions({ ...config, check: true })).isDryRun).to.be.true;
+    });
+    it('Maps the check flag to isDryRun when loading an options file', async () => {
+      config.options = Setup.getTmpPath(`delta-command-options-${Date.now()}-${Math.floor(Math.random() * 1e6)}.json`);
+      const deltaOptions = await DeltaCommandBase.getDeltaOptions({ ...config, check: true });
+      expect(deltaOptions.isDryRun).to.be.true;
+      await Utils.deleteFile(config.options);
+    });
     it('Can Parse fullCopyDirNames Config', async () => {
       config.copyfulldir = 'dir1,dir2';
       const deltaOptions = await DeltaCommandBase.getDeltaOptions(config);

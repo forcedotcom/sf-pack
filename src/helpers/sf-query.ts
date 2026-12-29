@@ -1,4 +1,4 @@
-import { Org } from '@salesforce/core';
+import { Lifecycle, Org } from '@salesforce/core';
 import { QueryResult, Record } from '@jsforce/jsforce-node';
 import Utils from './utils.js';
 
@@ -246,16 +246,20 @@ export class SfQuery {
     isToolingAPIQuery: boolean | undefined = false,
     allRows: boolean | undefined = false
   ): Promise<Record[]> {
-    const records: any[] = [];
     const connection = isToolingAPIQuery ? org.getConnection().tooling : org.getConnection();
 
+    const maxFetch = 50_000;
     const results: QueryResult<Record> = await connection.query(query, {
       autoFetch: true,
-      maxFetch: 50_000,
+      maxFetch,
       scanAll: allRows,
     });
-    if (results?.done) {
-      records.push(...results.records);
+    const records: Record[] = results?.records ?? [];
+    // jsforce reports done=false when maxFetch cuts the result short. Keep what we got, but tell the user it is partial.
+    if (results && (results.done === false || results.totalSize > records.length)) {
+      await Lifecycle.getInstance().emitWarning(
+        `Query returned only ${records.length} of ${results.totalSize} records (maxFetch: ${maxFetch}). Results are incomplete: ${query}`
+      );
     }
 
     return records;

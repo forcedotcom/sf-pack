@@ -113,13 +113,8 @@ describe('CommandBase', () => {
   });
 
   it('Can errorHandler Handle and Rethrow Error ', () => {
-    try {
-      const err = new Error('error');
-      command.testErrorHandler(err, true);
-      expect.fail();
-    } catch {
-      // ex was re-thrown
-    }
+    const err = new Error('error');
+    expect(() => command.testErrorHandler(err, true)).to.throw(Error, 'error').that.equals(err);
   });
   it('Can errorHandler Handle ConditionalError ', () => {
     try {
@@ -131,13 +126,14 @@ describe('CommandBase', () => {
   });
 
   it('Can errorHandler Handle and Rethrow ConditionalError ', () => {
-    try {
-      const err = new ConditionalError('error');
-      command.testErrorHandler(err, true);
-      expect.fail();
-    } catch {
-      // ex was re-thrown
-    }
+    // A ConditionalError is only re-thrown when it is flagged as re-thrown
+    const err = new ConditionalError('error', true);
+    expect(() => command.testErrorHandler(err, true)).to.throw(ConditionalError, 'error').that.equals(err);
+  });
+
+  it('Can errorHandler Handle and Not Rethrow non-rethrown ConditionalError ', () => {
+    const err = new ConditionalError('error');
+    expect(() => command.testErrorHandler(err, true)).to.not.throw();
   });
   it('Can errorHandler Handle TestError ', () => {
     try {
@@ -149,17 +145,18 @@ describe('CommandBase', () => {
   });
 
   it('Can errorHandler Handle and Rethrow TestError ', () => {
-    try {
-      const err = new TestError('error');
-      command.testErrorHandler(err, true);
-      expect.fail();
-    } catch {
-      // ex was re-thrown
-    }
+    const err = new TestError('error');
+    expect(() => command.testErrorHandler(err, true)).to.throw(TestError, 'error').that.equals(err);
   });
 
   it('Can run', async () => {
-    await command.run();
+    const exitCode = process.exitCode;
+    try {
+      await command.run();
+      expect(process.exitCode).to.equal(0);
+    } finally {
+      process.exitCode = exitCode;
+    }
   });
 });
 
@@ -209,6 +206,7 @@ describe('readIdsFromFlagOrFile Tests', function () {
   });
 
   function validate(results: string[]) {
+    expect(results).to.not.be.empty;
     let id;
     for(const result of results) {
       if(!id) {
@@ -217,5 +215,6 @@ describe('readIdsFromFlagOrFile Tests', function () {
         expect(result).to.equal(id);
       }
     }
+    expect(id).to.equal(ID);
   }
 });

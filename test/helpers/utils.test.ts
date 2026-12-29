@@ -182,7 +182,7 @@ describe('Utils Test', () => {
       expect(await Utils.pathExists(null as unknown as string)).to.be.false;
     });
     it(testName + ' can find file', async () => {
-      expect(await Utils.pathExists(testFilePath));
+      expect(await Utils.pathExists(testFilePath)).to.be.true;
     });
     it(testName + ' can Handle Missing Files', async () => {
       expect(await Utils.pathExists(bogusPath)).false;

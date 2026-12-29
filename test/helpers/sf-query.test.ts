@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { Org } from '@salesforce/core';
+import { Lifecycle, Org } from '@salesforce/core';
 import {
   SfQuery,
   SfCodeCoverage,
@@ -78,6 +78,53 @@ describe('sf-query Tests', () => {
       expect(mockOrg.soql[0]).to.equal(
         "SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix IN ('ltngsharing','SDOC') ORDER BY Name ASC"
       );
+    });
+  });
+
+  describe('queryOrg Tests', () => {
+    let warnings: string[];
+    beforeEach(() => {
+      warnings = [];
+      $$.SANDBOX.stub(Lifecycle.getInstance(), 'emitWarning').callsFake((warning) => {
+        warnings.push(warning);
+        return Promise.resolve();
+      });
+    });
+
+    it('returns the records without a warning when the query completes', async function () {
+      mockOrg.onQuery(/FROM Account/, [{ Id: '1' }, { Id: '2' }]);
+      const records = await SfQuery.queryOrg(org, 'SELECT Id FROM Account');
+      expect(records.map((r) => r.Id)).to.deep.equal(['1', '2']);
+      expect(warnings).to.deep.equal([]);
+    });
+    it('returns the fetched records and warns when maxFetch truncates the result (done: false)', async function () {
+      const query = $$.SANDBOX.stub(org.getConnection(), 'query').resolves({
+        done: false,
+        totalSize: 120_000,
+        records: [{ Id: '1' }, { Id: '2' }, { Id: '3' }],
+      });
+      const records = await SfQuery.queryOrg(org, 'SELECT Id FROM Account', false, true);
+      expect(records.map((r) => r.Id)).to.deep.equal(['1', '2', '3']);
+      expect(query.firstCall.args[1]).to.deep.equal({ autoFetch: true, maxFetch: 50_000, scanAll: true });
+      expect(warnings.length).to.equal(1);
+      expect(warnings[0]).to.contain('3 of 120000');
+    });
+    it('warns when totalSize exceeds the returned records even if done is true', async function () {
+      $$.SANDBOX.stub(org.getConnection().tooling, 'query').resolves({
+        done: true,
+        totalSize: 5,
+        records: [{ Id: '1' }],
+      });
+      const records = await SfQuery.queryOrg(org, 'SELECT Id FROM ApexClass', true);
+      expect(records.length).to.equal(1);
+      expect(warnings.length).to.equal(1);
+      expect(warnings[0]).to.contain('1 of 5');
+    });
+    it('fetches up to 50000 records and handles an empty result', async function () {
+      const query = $$.SANDBOX.stub(org.getConnection(), 'query').resolves(undefined);
+      expect(await SfQuery.queryOrg(org, 'SELECT Id FROM Account')).to.deep.equal([]);
+      expect(query.firstCall.args[1]).to.deep.equal({ autoFetch: true, maxFetch: 50_000, scanAll: false });
+      expect(warnings).to.deep.equal([]);
     });
   });
 

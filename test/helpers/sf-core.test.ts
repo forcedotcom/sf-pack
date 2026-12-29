@@ -12,16 +12,16 @@ describe('Sf Core Tests', () => {
     });
     it('Has Package', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage.Package);
+      expect(testPackage.Package).to.not.be.undefined;
     });
     it('Has Package.types', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage.Package.types);
+      expect(testPackage.Package.types).to.be.an('array');
       expect(testPackage.Package.types.length).equals(0);
     });
     it('Has Package.version', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage.Package.version);
+      expect(testPackage.Package.version).to.be.a('string');
       expect(testPackage.Package.version.length).greaterThan(0);
     });
   });
@@ -38,23 +38,23 @@ describe('Sf Core Tests', () => {
     });
     it('Has Package', async () => {
       const testPackage = await SfCore.createPackage(packMap);
-      expect(testPackage.Package);
+      expect(testPackage.Package).to.not.be.undefined;
     });
     it('Has Package.types', async () => {
       const pack = await SfCore.createPackage(packMap);
-      expect(pack.Package.types);
+      expect(pack.Package.types).to.be.an('array');
       expect(pack.Package.types.length).equals(2);
     });
     it('Has Package.type.members', async () => {
       const pack = await SfCore.createPackage(packMap);
-      expect(pack.Package.types);
+      expect(pack.Package.types).to.be.an('array');
       for (const type of pack.Package.types) {
         expect(type.members.length).equals(4);
       }
     });
     it('Has Package.version', async () => {
       const pack = await SfCore.createPackage(packMap);
-      expect(pack.Package.version);
+      expect(pack.Package.version).to.be.a('string');
       expect(pack.Package.version.length).greaterThan(0);
     });
   });
@@ -286,7 +286,8 @@ describe('Sf Core Tests', () => {
 
       expect(value).is.not.undefined;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
-      expect( new Date(value as string), `Date cannot be created from: ${value} (${typeName})`);
+      expect(value).to.match(/^\d{4}-\d{2}-\d{2}$/, `Invalid ${typeName} value: ${value}`);
+      expect(Number.isNaN(Date.parse(value as string)), `Date cannot be created from: ${value} (${typeName})`).to.be.false;
 
       typeName = 'datetime';
       field = createField(typeName);
@@ -294,7 +295,8 @@ describe('Sf Core Tests', () => {
 
       expect(value).is.not.undefined;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
-      expect( new Date(value as string), `Date cannot be created from: ${value} (${typeName})`);
+      expect(value).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/, `Invalid ${typeName} value: ${value}`);
+      expect(Number.isNaN(Date.parse(value as string)), `Date cannot be created from: ${value} (${typeName})`).to.be.false;
 
       typeName = 'time';
       field = createField(typeName);
@@ -302,7 +304,7 @@ describe('Sf Core Tests', () => {
 
       expect(value).is.not.undefined;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
-      expect( new Date(value as string), `Date cannot be created from: ${value} (${typeName})`);
+      expect(value).to.match(/^\d{2}:\d{2}:\d{2}$/, `Invalid ${typeName} value: ${value}`);
     });
 
     it('Can Create email', () => {
@@ -312,7 +314,7 @@ describe('Sf Core Tests', () => {
 
       expect(value).is.not.undefined;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
-      expect(value.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/), `Invalid ${typeName} value: ${value}`);
+      expect(value).to.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, `Invalid ${typeName} value: ${value}`);
     });
 
     it('Can Create phone', () => {
@@ -390,7 +392,7 @@ describe('Sf Core Tests', () => {
 
       expect(value).is.not.undefined;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
-      expect(URL.canParse(value as string), `Invalid ${typeName} value: ${value}`);
+      expect(URL.canParse(value as string), `Invalid ${typeName} value: ${value}`).to.be.true;
     });
 
     it('Can Create id', () => {

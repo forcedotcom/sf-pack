@@ -237,6 +237,26 @@ describe('GitDeltaProvider Tests', function () {
       expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Bar.cls'))).to.be.false;
     });
 
+    it('--check copies nothing to the destination (dry run)', async () => {
+      const { exitCode, error } = await runCommand(Git, ['-g', cmdGit, '-s', cmdSrc, '-d', cmdDest, '--check'], $$);
+      expect(error).to.be.undefined;
+      expect(exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.false;
+      expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls-meta.xml'))).to.be.false;
+    });
+
+    it('--check copies nothing when the settings come from an options file', async () => {
+      const optionsFile = path.join(cmdRoot, 'options.json');
+      await fs.writeFile(
+        optionsFile,
+        JSON.stringify({ deltaFilePath: cmdGit, source: cmdSrc, destination: cmdDest, version: 1 })
+      );
+      const { exitCode, error } = await runCommand(Git, ['-o', optionsFile, '-c'], $$);
+      expect(error).to.be.undefined;
+      expect(exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.false;
+    });
+
     it('takes its settings (including the git file) from an options file', async () => {
       const optionsFile = path.join(cmdRoot, 'options.json');
       await fs.writeFile(
