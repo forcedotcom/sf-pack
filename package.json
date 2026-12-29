@@ -230,5 +230,20 @@
     }
   },
   "exports": "./lib/index.js",
-  "type": "module"
+  "type": "module",
+  "resolutions": {
+    "**/@commitlint/is-ignored/semver": "^7.8.6",
+    "**/mocha/serialize-javascript": "^7.1.7",
+    "**/mocha/diff": "^8.0.4",
+    "**/mocha/glob": "^14.0.9",
+    "**/mocha/minimatch": "^11.0.30",
+    "**/linkinator/glob": "^14.0.9",
+    "c8/test-exclude/glob": "^14.0.9",
+    "c8/test-exclude/minimatch": "^11.0.30",
+    "**/typedoc/minimatch": "^11.0.30",
+    "**/istanbul-lib-processinfo/uuid": "^11.1.1",
+    "**/gaxios/uuid": "^11.1.1",
+    "**/htmlparser2/domutils": "^4.1.2",
+    "eslint-plugin-sf-plugin/**/csv-parse": "^7.0.3"
+  }
 }
