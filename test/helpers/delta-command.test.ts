@@ -1,4 +1,6 @@
+import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
+import { DeltaOptions } from '../../src/helpers/delta-options.js';
 import { DeltaCommandBase } from '../../src/helpers/delta-command.js';
 import Constants from '../../src/helpers/constants.js';
 import Utils from '../../src/helpers/utils.js';
@@ -84,6 +86,85 @@ describe('DeltaCommand Tests', () => {
       const deltaOptions = await DeltaCommandBase.getDeltaOptions(config);
       expect(deltaOptions.fullCopyDirNames[0]).equals('dir1');
       expect(deltaOptions.fullCopyDirNames[1]).equals('dir2');
+    });
+  });
+
+  describe('DeltaCommand option helpers Tests', () => {
+    const suite = 'delta-command-helpers';
+    beforeEach(async () => {
+      await Setup.makeSuiteTmp(suite);
+    });
+    afterEach(async () => {
+      await Setup.removeSuiteTmp(suite);
+    });
+
+    describe('getMissingOptions Tests', () => {
+      it('names every missing value', () => {
+        const message = DeltaCommandBase.getMissingOptions(new DeltaOptions(), '-g/--git');
+        expect(message).to.contain('-s/--source').and.to.contain('-d/--destination').and.to.contain('-g/--git');
+      });
+      it('names only the missing values', () => {
+        const opts = new DeltaOptions({ source: 's', deltaFilePath: 'g' });
+        const message = DeltaCommandBase.getMissingOptions(opts, '-g/--git');
+        expect(message).to.contain('-d/--destination');
+        expect(message).to.not.contain('-s/--source');
+        expect(message).to.not.contain('-g/--git');
+      });
+      it('returns null when all values are present', () => {
+        const opts = new DeltaOptions({ source: 's', destination: 'd', deltaFilePath: 'g' });
+        expect(DeltaCommandBase.getMissingOptions(opts, '-g/--git')).to.be.null;
+      });
+    });
+
+    describe('getIgnoredFlags Tests', () => {
+      it('returns an empty list without an options flag', () => {
+        expect(DeltaCommandBase.getIgnoredFlags({ source: 's', git: 'g' }, 'git')).to.deep.equal([]);
+        expect(DeltaCommandBase.getIgnoredFlags(null, 'git')).to.deep.equal([]);
+      });
+      it('lists only the flags that are set when an options file is used', () => {
+        const flags = { options: 'o.json', source: 's', force: 'f', copyfulldir: 'a', git: 'g', check: true, ignore: undefined };
+        expect(DeltaCommandBase.getIgnoredFlags(flags, 'git')).to.deep.equal(['source', 'force', 'copyfulldir', 'git']);
+      });
+      it('returns an empty list when no other flag is set', () => {
+        expect(DeltaCommandBase.getIgnoredFlags({ options: 'o.json' }, 'git')).to.deep.equal([]);
+      });
+    });
+
+    describe('getDeltaOptions with an options file Tests', () => {
+      it('uses the file values and ignores the flag values', async () => {
+        const optionsPath = Setup.suiteTmp(suite, 'options.json');
+        await fs.writeFile(
+          optionsPath,
+          JSON.stringify({ source: 'file-src', destination: 'file-dest', deltaFilePath: 'file-delta', fullCopyDirNames: ['x'] })
+        );
+        const deltaOptions = await DeltaCommandBase.getDeltaOptions({
+          options: optionsPath,
+          source: 'flag-src',
+          destination: 'flag-dest',
+          deltaFilePath: 'flag-delta',
+          copyfulldir: 'y,z',
+        });
+        expect(deltaOptions.source).to.equal(Utils.normalizePath('file-src'));
+        expect(deltaOptions.destination).to.equal(Utils.normalizePath('file-dest'));
+        expect(deltaOptions.deltaFilePath).to.equal(Utils.normalizePath('file-delta'));
+        expect(deltaOptions.fullCopyDirNames).to.deep.equal(['x']);
+      });
+      it('sets isDryRun from the check flag with an existing options file', async () => {
+        const optionsPath = Setup.suiteTmp(suite, 'options.json');
+        await fs.writeFile(optionsPath, JSON.stringify({ source: 'file-src', isDryRun: false }));
+        expect((await DeltaCommandBase.getDeltaOptions({ options: optionsPath, check: true })).isDryRun).to.be.true;
+        expect((await DeltaCommandBase.getDeltaOptions({ options: optionsPath })).isDryRun).to.be.false;
+      });
+    });
+
+    describe('getDeltaOptions defaults Tests', () => {
+      it('gives each call its own copy of the default fullCopyDirNames', async () => {
+        const before = [...Constants.DEFAULT_COPY_DIR_LIST];
+        const deltaOptions = await DeltaCommandBase.getDeltaOptions({ source: 's' });
+        expect(deltaOptions.fullCopyDirNames).to.not.equal(Constants.DEFAULT_COPY_DIR_LIST);
+        deltaOptions.fullCopyDirNames.push('mutated');
+        expect(Constants.DEFAULT_COPY_DIR_LIST).to.deep.equal(before);
+      });
     });
   });
 

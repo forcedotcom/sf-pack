@@ -246,6 +246,22 @@ describe('Scaffold Tests', function () {
       expect(cls).to.contain('OwnerId = ');
     });
 
+    it('creates the default options file and does no work when --options does not exist', async () => {
+      mockOrg.onDescribe('Template__c', templateObject);
+      const optionsFile = path.join(work, 'missing-scaffold-options.json');
+      const { logs, warnings, exitCode } = await runCommand(Scaffold, ['-s', 'Template__c', '--options', optionsFile], $$, mockOrg);
+
+      expect(warnings).to.deep.equal([]);
+      expect(exitCode).to.equal(0);
+      expect(logs).to.include(`Created default options file: ${optionsFile}. Update it and re-run the command.`);
+      expect(await Utils.pathExists(optionsFile)).to.be.true;
+      expect(JSON.parse(await fs.readFile(optionsFile, 'utf8'))).to.be.an('object');
+      expect(mockOrg.describeCalls).to.deep.equal([]);
+      expect(mockOrg.soql).to.deep.equal([]);
+      expect(mockOrg.restCalls).to.deep.equal([]);
+      expect(await Utils.pathExists(path.join(work, classDir))).to.be.false;
+    });
+
     it('does not use -o for the options flag (reserved for target-org)', () => {
       expect(Scaffold.flags.options.char).to.be.undefined;
     });

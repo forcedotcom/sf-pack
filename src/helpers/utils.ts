@@ -579,6 +579,18 @@ export default class Utils {
     return newFilePath;
   }
 
+  /**
+   * True when filePath is the source itself or is located below it.
+   * Compares path segments, so 'force-app2/x' is not under 'force-app'.
+   */
+  public static isUnder(filePath: string, source: string): boolean {
+    if (!filePath || !source) {
+      return false;
+    }
+    const relative = path.relative(path.resolve(source), path.resolve(filePath));
+    return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  }
+
   public static parseDelimitedLine(
     delimitedLine: string,
     delimiter = ',',

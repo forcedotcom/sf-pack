@@ -1,5 +1,6 @@
 import { CommandBase } from '../../../helpers/command-base.js';
 import { Delta } from '../../../helpers/delta-provider.js';
+import { DeltaOptions } from '../../../helpers/delta-options.js';
 export default class Md5 extends CommandBase {
     static description: string;
     static examples: string[];
@@ -11,12 +12,15 @@ export default class Md5 extends CommandBase {
             processDeltaLine(deltaLine: string): void;
             getMessage(name: string): string;
             diff(source: string): AsyncGenerator<Delta, any, any>;
-            deltaOptions: import("../../../helpers/delta-options.js").DeltaOptions;
+            deltaOptions: DeltaOptions;
             logFilePath: string | undefined;
-            run(deltaOptions: import("../../../helpers/delta-options.js").DeltaOptions): Promise<any>;
+            debugLog: ((message: string) => void) | undefined;
+            run(deltaOptions: DeltaOptions): Promise<any>;
+            readEntries(entriesFile: string): AsyncGenerator<string, void, void>;
+            diffWithForce(source: string, forceSet: Set<string>): AsyncGenerator<Delta, void, void>;
             loadDeltaFile(deltaFilePath?: string): Promise<void>;
             logMessage(message: string, includeConsole?: boolean): Promise<void>;
-            validateDeltaOptions(deltaOptions: import("../../../helpers/delta-options.js").DeltaOptions): Promise<string | null>;
+            validateDeltaOptions(deltaOptions: DeltaOptions): Promise<string | null>;
         };
         deltaTypeKind: {
             NONE: string;
@@ -26,6 +30,7 @@ export default class Md5 extends CommandBase {
         };
         readonly PAIRED_METADATA_SUFFIXES: string[];
         getFullCopyPath(filePath: string, fullCopyDirNames: string[], allowFullCopyPathWithExt?: boolean): string | null;
+        isSiblingName(fileName: string, deltaFileName: string): boolean;
         getMetadataPair(filePath: string): string[] | null;
     };
     static readonly flags: any;

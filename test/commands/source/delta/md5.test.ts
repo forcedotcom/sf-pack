@@ -197,8 +197,134 @@ describe('Md5DeltaProvider Tests', function () {
       expect(await Utils.pathExists(cmdMd5)).to.be.true;
     });
 
+    describe('options file and required values', () => {
+      const optionsFile = (): string => path.join(cmdRoot, 'options-new.json');
+
+      it('-o with a missing path creates the file with defaults and processes nothing', async () => {
+        const { error, exitCode } = await runCommand(Md5, ['-o', optionsFile()], $$);
+        expect(error).to.be.undefined;
+        expect(exitCode).to.equal(0);
+        expect(await Utils.pathExists(optionsFile())).to.be.true;
+        expect(await Utils.pathExists(cmdDest)).to.be.false;
+        expect(await Utils.pathExists(cmdMd5)).to.be.false;
+      });
+
+      it('-o with an existing file warns about the ignored flags and uses the file values', async () => {
+        await fs.writeFile(
+          optionsFile(),
+          JSON.stringify({ deltaFilePath: cmdMd5, source: cmdSrc, destination: cmdDest, version: 1 })
+        );
+        const otherDest = path.join(cmdRoot, 'other-dest');
+        const { error, warnings } = await runCommand(
+          Md5,
+          ['-o', optionsFile(), '-s', path.join(cmdRoot, 'nope'), '-d', otherDest],
+          $$
+        );
+        expect(error).to.be.undefined;
+        expect(warnings.some((w) => w.includes('-o was specified: ignoring --source, --destination'))).to.be.true;
+        expect(await Utils.pathExists(path.join(cmdDest, 'one.txt'))).to.be.true;
+        expect(await Utils.pathExists(otherDest)).to.be.false;
+      });
+
+      it('-o with a file lacking the required values fails with Missing required value(s)', async () => {
+        await fs.writeFile(optionsFile(), JSON.stringify({ version: 1 }));
+        const { exitCode, warnings } = await runCommand(Md5, ['-o', optionsFile()], $$);
+        expect(exitCode).to.equal(1);
+        expect(warnings.join('\n')).to.contain('Missing required value(s)');
+      });
+
+      it('fails with Missing required value(s) when -s, -d and -m are all missing', async () => {
+        const { exitCode, warnings } = await runCommand(Md5, [], $$);
+        expect(exitCode).to.equal(1);
+        expect(warnings.join('\n')).to.contain('Missing required value(s)');
+      });
+
+      it('fails with Missing required value(s) when only -m is missing', async () => {
+        const { exitCode, warnings } = await runCommand(Md5, ['-s', cmdSrc, '-d', cmdDest], $$);
+        expect(exitCode).to.equal(1);
+        expect(warnings.join('\n')).to.contain('Missing required value(s)');
+        expect(await Utils.pathExists(cmdDest)).to.be.false;
+      });
+    });
+
+    describe('hash file handling', () => {
+      it('round-trips a file name containing = (second run reports no change)', async () => {
+        await fs.writeFile(path.join(cmdSrc, 'a=b.txt'), 'x');
+        const first = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+        expect(first.error).to.be.undefined;
+        expect(await Utils.pathExists(path.join(cmdDest, 'a=b.txt'))).to.be.true;
+
+        const dest2 = path.join(cmdRoot, 'dest2');
+        const second = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', dest2], $$);
+        expect(second.error).to.be.undefined;
+        expect(second.exitCode).to.equal(0);
+        expect(await Utils.pathExists(path.join(dest2, 'a=b.txt'))).to.be.false;
+        expect(await Utils.pathExists(path.join(dest2, 'one.txt'))).to.be.false;
+      });
+
+      it('preserves hash entries that are outside the source', async () => {
+        const outside = path.join(cmdRoot, 'elsewhere', 'x.txt');
+        await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+        await fs.writeFile(cmdMd5, `${outside}=abc123${Constants.EOL}`);
+        const delReport = path.join(cmdRoot, 'deleted.txt');
+        const { error } = await runCommand(
+          Md5,
+          ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-r', delReport],
+          $$
+        );
+        expect(error).to.be.undefined;
+        const content = await fs.readFile(cmdMd5, 'utf8');
+        expect(content).to.contain(`${Utils.normalizePath(outside)}=abc123`);
+        expect(content).to.match(/one\.txt=[0-9a-f]{32}/);
+        // the outside entry is not a delete of ours
+        expect(await Utils.pathExists(delReport)).to.be.false;
+      });
+
+      it('creates a missing hash file on the first run even when the source is empty', async () => {
+        await fs.rm(path.join(cmdSrc, 'one.txt'));
+        expect(await Utils.pathExists(cmdMd5)).to.be.false;
+        const { error, exitCode } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+        expect(error).to.be.undefined;
+        expect(exitCode).to.equal(0);
+        expect(await Utils.pathExists(cmdMd5)).to.be.true;
+      });
+
+      it('does not rewrite the hash file when nothing changed', async () => {
+        await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+        const hashes = `${Utils.normalizePath(path.join(cmdSrc, 'one.txt'))}=c4ca4238a0b923820dcc509a6f75849b${Constants.EOL}`;
+        await fs.writeFile(cmdMd5, hashes);
+        const past = new Date(Date.now() - 60_000);
+        await fs.utimes(cmdMd5, past, past);
+        const before = (await fs.stat(cmdMd5)).mtimeMs;
+        const { error } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+        expect(error).to.be.undefined;
+        expect(await fs.readFile(cmdMd5, 'utf8')).to.equal(hashes);
+        expect((await fs.stat(cmdMd5)).mtimeMs).to.equal(before);
+      });
+
+      it('-c does not write or create the hash file even when files changed', async () => {
+        const hashes = `${Utils.normalizePath(path.join(cmdSrc, 'one.txt'))}=00000000000000000000000000000000${Constants.EOL}`;
+        await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
+        await fs.writeFile(cmdMd5, hashes);
+        const past = new Date(Date.now() - 60_000);
+        await fs.utimes(cmdMd5, past, past);
+        const before = (await fs.stat(cmdMd5)).mtimeMs;
+        await fs.writeFile(path.join(cmdSrc, 'two.txt'), '2');
+        const { error } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '-c'], $$);
+        expect(error).to.be.undefined;
+        expect(await fs.readFile(cmdMd5, 'utf8')).to.equal(hashes);
+        expect((await fs.stat(cmdMd5)).mtimeMs).to.equal(before);
+
+        const newMd5 = path.join(cmdRoot, 'newhashes', 'md5.txt');
+        const second = await runCommand(Md5, ['-m', newMd5, '-s', cmdSrc, '-d', cmdDest, '-c'], $$);
+        expect(second.error).to.be.undefined;
+        expect(await Utils.pathExists(newMd5)).to.be.false;
+        expect(await Utils.pathExists(path.dirname(newMd5))).to.be.false;
+      });
+    });
+
     describe('flags (no options file)', () => {
-      const oneHash = (): string => `${path.join(cmdSrc, 'one.txt')}=c4ca4238a0b923820dcc509a6f75849b${Constants.EOL}`;
+      const oneHash =(): string => `${path.join(cmdSrc, 'one.txt')}=c4ca4238a0b923820dcc509a6f75849b${Constants.EOL}`;
       const seedHashes = async (): Promise<void> => {
         await fs.mkdir(path.dirname(cmdMd5), { recursive: true });
         await fs.writeFile(cmdMd5, oneHash());

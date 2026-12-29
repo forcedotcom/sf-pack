@@ -1,7 +1,6 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import Utils from '../../helpers/utils.js';
-import { OptionsFactory } from '../../helpers/options-factory.js';
 import { XPathOptions } from '../../helpers/xpath-options.js';
 
 export default class XPath extends CommandBase {
@@ -22,10 +21,10 @@ export default class XPath extends CommandBase {
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(XPath);
-    // Read/Write the options file if it does not exist already
-    const options = await OptionsFactory.get(XPathOptions, flags.options as string?? XPath.defaultOptionsFileName);
+    // A missing options file is created with the defaults and the command stops
+    const options = await this.loadOptionsFile(XPathOptions, (flags.options as string) ?? XPath.defaultOptionsFileName);
     if (!options) {
-      this.raiseError('Unable to load XPath options.');
+      return;
     }
 
     for (const [sourceFolder, rules] of options.rules) {

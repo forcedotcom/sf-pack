@@ -4,7 +4,6 @@ import { CommandBase } from '../../helpers/command-base.js';
 import Utils, { RestResult } from '../../helpers/utils.js';
 import { SfClient } from '../../helpers/sf-client.js';
 import { EventLogOptions } from '../../helpers/eventlog-options.js';
-import { OptionsFactory } from '../../helpers/options-factory.js';
 
 export default class EventLog extends CommandBase {
   public static description = CommandBase.messages.getMessage('api.eventlog.commandDescription');
@@ -28,11 +27,11 @@ export default class EventLog extends CommandBase {
     const { flags } = await this.parse(EventLog);
     
     let options: EventLogOptions | null;
+    // A missing options file is created with the defaults and the command stops
     if (flags.options) {
-      const optionsPath: string = flags.options;
-      options = await OptionsFactory.get(EventLogOptions, optionsPath);
+      options = await this.loadOptionsFile(EventLogOptions, flags.options as string);
       if (!options) {
-        this.raiseError(`Unable to read options file: ${optionsPath}.`);
+        return;
       }
     } else {
       options = new EventLogOptions();

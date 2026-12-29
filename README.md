@@ -158,13 +158,15 @@ Removes the .invalid extension from a User's email address. This extension is au
 
 ```
 USAGE
-  $ sf admin user unmask -o <value> [--json] [--flags-dir <value>] [-l <value>] [-f <value>]
+  $ sf admin user unmask -o <value> [--json] [--flags-dir <value>] [-l <value>] [--options <value>]
 
 FLAGS
-  -f, --userFile=<value>    A file which contains a list of usernames for the User objects to update.
   -l, --userList=<value>    A comma delimited list of usernames for the User objects to update.
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
+      --options=<value>     A file containing the unmask options (the user query and the usernames to update for each
+                            sandbox). Replaces -f/--userFile, which still work but are deprecated. If the file doesn't
+                            exist, a default file is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -179,8 +181,8 @@ EXAMPLES
   $ sf admin user unmask -u myOrgAlias -l 'user1@sf.com, user2@sf.com, user3@sf.com'
       Removes the .invalid extension from the email address associated to the list of specified users in the specified Org.
 
-  $ sf admin user unmask -u myOrgAlias -f qa-users.txt
-      Removes the .invalid extension from the email address associated to the list of users in the specified file in the specified Org.
+  $ sf admin user unmask -u myOrgAlias --options qa-users.json
+      Removes the .invalid extension from the email address associated to the list of users in the specified options file in the specified Org.
 ```
 
 _See code: [src/commands/admin/user/unmask.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/admin/user/unmask.ts)_
@@ -326,8 +328,8 @@ FLAGS
                             configuration variable is already set.
   -s, --sobjects=<value>    (required) A comma separated list of SObject types generate Apex Test classes for. This list
                             overrides any SObjects list in the options file.
-      --options=<value>     A file containing the Apex Test scaffold options. Specifying this option will create the
-                            file if it doesn't exist already.
+      --options=<value>     A file containing the Apex Test scaffold options. If the file doesn't exist, a default file
+                            is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -358,8 +360,8 @@ USAGE
 FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
-      --options=<value>     A file containing the EventLog options. Specifying this option will create the file if
-                            it doesn't exist already.
+      --options=<value>     A file containing the EventLog options. If the file doesn't exist, a default file is created
+                            and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -654,8 +656,8 @@ FLAGS
   -r, --report=<value>      The path for the data dictionary report XLSX file. This overrides the default:
                             DataDictionary-{ORG}.xlsx.
   -t, --tmpFile=<value>     OPTIONAL: The path of a pregenerated dictionary tmp file.
-      --options=<value>     OPTIONAL: A file containing the Data Dictionary options. Specifying this option will create
-                            the file if it doesn't exist already.
+      --options=<value>     OPTIONAL: A file containing the Data Dictionary options. If the file doesn't exist, a
+                            default file is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -716,8 +718,8 @@ FLAGS
                             configuration variable is already set.
   -r, --report=<value>      The path for the data template csv file(s). This overrides the default:
                             DataTemplate-{ORG}.csv.
-      --options=<value>     OPTIONAL: A file containing the Data Template options. Specifying this option will create
-                            the file if it doesn't exist already.
+      --options=<value>     OPTIONAL: A file containing the Data Template options. If the file doesn't exist, a default
+                            file is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -779,15 +781,18 @@ FLAGS
   -a, --copyfulldir=<value>   Specifies a comma delimited list of directories where all files should be copied if one of
                               the files changed. The default list is: aura,lwc,experiences,staticresources,territory2Mod
                               els,waveTemplates,aiAgentDefinitionVersions,genAiFunctions
-  -c, --check                 Does a dry-run of a deployment. Inspect the log file for results. NOTE: This option is
-                              ignored if no (d)estination option is provided.
-  -d, --destination=<value>   The destination folder for the deltas.
-  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Will
-                              override md5/git AND ignore file contents.
-  -g, --git=<value>           The output of a git-diff command (https://git-scm.com/docs/git-diff)
+  -c, --check                 Does a dry-run: nothing is copied or deleted (including the hash file and the delete
+                              report).
+  -d, --destination=<value>   The destination folder for the deltas. Required, as a flag or in the -o options file.
+  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Forced
+                              files are added as new (A) deltas for both md5 and git. The ignore file wins over the
+                              force file.
+  -g, --git=<value>           The output of a git-diff command (https://git-scm.com/docs/git-diff). Required, as a flag
+                              or in the -o options file.
   -i, --ignore=<value>        Path to a file containing folders & files to ignore. Will override md5/git file contents.
-  -o, --options=<value>       A file containing the delta command options. Specifying this option will create the file
-                              if it doesn't exist already.
+  -o, --options=<value>       A file containing the delta command options. If the file doesn't exist, a default file is
+                              created and the command exits without running. When specified, the values in the file are
+                              used and the other option flags are ignored (except -c/--check).
   -r, --deletereport=<value>  Path to a file to write deleted files.
   -s, --source=<value>        The source folder to start the delta scan from.
 
@@ -821,15 +826,18 @@ FLAGS
   -a, --copyfulldir=<value>   Specifies a comma delimited list of directories where all files should be copied if one of
                               the files changed. The default list is: aura,lwc,experiences,staticresources,territory2Mod
                               els,waveTemplates,aiAgentDefinitionVersions,genAiFunctions
-  -c, --check                 Does a dry-run of a deployment. Inspect the log file for results. NOTE: This option is
-                              ignored if no (d)estination option is provided.
-  -d, --destination=<value>   The destination folder for the deltas.
-  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Will
-                              override md5/git AND ignore file contents.
+  -c, --check                 Does a dry-run: nothing is copied or deleted (including the hash file and the delete
+                              report).
+  -d, --destination=<value>   The destination folder for the deltas. Required, as a flag or in the -o options file.
+  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Forced
+                              files are added as new (A) deltas for both md5 and git. The ignore file wins over the
+                              force file.
   -i, --ignore=<value>        Path to a file containing folders & files to ignore. Will override md5/git file contents.
-  -m, --md5=<value>           The MD5 hash list file to use
-  -o, --options=<value>       A file containing the delta command options. Specifying this option will create the file
-                              if it doesn't exist already.
+  -m, --md5=<value>           The MD5 hash list file to use. It is created if missing and rewritten when
+                              anything changed, except on a check (-c) run. Required, as a flag or in the -o options file.
+  -o, --options=<value>       A file containing the delta command options. If the file doesn't exist, a default file is
+                              created and the command exits without running. When specified, the values in the file are
+                              used and the other option flags are ignored (except -c/--check).
   -r, --deletereport=<value>  Path to a file to write deleted files.
   -s, --source=<value>        The source folder to start the delta scan from.
 
@@ -933,8 +941,8 @@ USAGE
 FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
-      --options=<value>     A file containing the XPathOptions json. Specifying this option will create the file if it
-                            doesn't exist already.
+      --options=<value>     A file containing the XPathOptions json. If the file doesn't exist, a default file is
+                            created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.

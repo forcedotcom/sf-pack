@@ -1,8 +1,11 @@
 import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { Config } from '@oclif/core';
 import { Org, Connection, SfError } from '@salesforce/core';
 import { Ux } from '@salesforce/sf-plugins-core';
+import { DeltaOptions } from '../../src/helpers/delta-options.js';
 import { ConditionalError, CommandBase } from '../../src/helpers/command-base.js';
 import Utils from '../../src/helpers/utils.js';
 import Setup from './setup.js';
@@ -60,6 +63,48 @@ export class FailingCommand extends CommandBase {
     return Promise.reject(this.failure);
   }
 }
+
+class OptionsCommand extends CommandBase {
+  public load(optionsPath: string): Promise<DeltaOptions | null> {
+    return this.loadOptionsFile(DeltaOptions, optionsPath);
+  }
+  protected runInternal(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+describe('CommandBase.loadOptionsFile Tests', () => {
+  const suite = 'command-base-options';
+  let command: OptionsCommand;
+  let log: sinon.SinonStub;
+  beforeEach(async () => {
+    await Setup.makeSuiteTmp(suite);
+    command = new OptionsCommand([], new Config(null as unknown as ConstructorParameters<typeof Config>[0]));
+    log = sinon.stub(Ux.prototype, 'log');
+  });
+  afterEach(async () => {
+    sinon.restore();
+    await Setup.removeSuiteTmp(suite);
+  });
+
+  it('writes the default file, returns null and logs when the file is missing', async () => {
+    const optionsPath = Setup.suiteTmp(suite, 'options.json');
+    const result = await command.load(optionsPath);
+    expect(result).to.be.null;
+    expect(await Utils.pathExists(optionsPath)).to.be.true;
+    expect(log.calledWith(`Created default options file: ${optionsPath}. Update it and re-run the command.`)).to.be.true;
+  });
+
+  it('returns the loaded options when the file exists', async () => {
+    const optionsPath = Setup.suiteTmp(suite, 'options.json');
+    await fs.writeFile(optionsPath, JSON.stringify({ source: 'my-source', destination: 'my-dest' }));
+    const result = await command.load(optionsPath);
+    expect(result).to.be.instanceOf(DeltaOptions);
+    expect(result!.source).to.equal(Utils.normalizePath('my-source'));
+    expect(result!.destination).to.equal(Utils.normalizePath('my-dest'));
+    expect(log.called).to.be.false;
+  });
+});
 
 describe('ConditionalError Tests', () => {
   it('Can handle nulls', () => {

@@ -1,6 +1,8 @@
 import { Ux, SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages, Org, Connection, SfError } from '@salesforce/core';
 import Utils from './utils.js';
+import { OptionsBase } from './options.js';
+import { OptionsFactory } from './options-factory.js';
 
 // Initialize Messages with the current plugin directory
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url)
@@ -135,6 +137,21 @@ export abstract class CommandBase extends SfCommand<void> {
     if(error) {
       throw error;
     }
+  }
+
+  // If the options file doesn't exist yet, the default file is written and null is returned: the command should stop (exit 0).
+  // If it exists, the options are loaded from it.
+  protected async loadOptionsFile<T extends OptionsBase>(type: new () => T, optionsPath: string): Promise<T | null> {
+    const exists = await Utils.pathExists(optionsPath);
+    const options = await OptionsFactory.get(type, optionsPath);
+    if (!exists) {
+      this.UX.log(`Created default options file: ${optionsPath}. Update it and re-run the command.`);
+      return null;
+    }
+    if (!options) {
+      this.raiseError(`Unable to read options file: ${optionsPath}.`);
+    }
+    return options;
   }
 
   protected raiseError(message: string): never {

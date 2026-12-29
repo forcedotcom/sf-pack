@@ -114,7 +114,7 @@ describe('admin user unmask command Tests', () => {
     mockOrg.onQuery(/FROM User/, [user('005X', 'x@test.org', 'x@example.com.invalid')]);
     mockOrg.onRest(RestAction.PATCH, /composite\/sobjects\/$/, [{ id: '005X', success: true, errors: [] }]);
 
-    const { logs, warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+    const { logs, warnings, exitCode } = await runCommand(Unmask, ['--options', optionsFile], $$, mockOrg);
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.deep.equal(['Users not found: y@test.org']);
@@ -143,7 +143,7 @@ describe('admin user unmask command Tests', () => {
     );
     mockOrg.onQuery(/FROM User/, [user('005X', 'x@test.org', 'x@example.com')]);
 
-    const { exitCode, warnings } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+    const { exitCode, warnings } = await runCommand(Unmask, ['--options', optionsFile], $$, mockOrg);
     expect(warnings).to.deep.equal([]);
 
     expect(exitCode).to.equal(0);
@@ -153,7 +153,7 @@ describe('admin user unmask command Tests', () => {
   it('errors when the options file has no users for the org', async () => {
     await fs.writeFile(optionsFile, JSON.stringify({ sandboxes: [['OTHER', ['other@test.org']]] }));
 
-    const { warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+    const { warnings, exitCode } = await runCommand(Unmask, ['--options', optionsFile], $$, mockOrg);
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.deep.equal(['No usernames specified.']);
@@ -166,14 +166,23 @@ describe('admin user unmask command Tests', () => {
     expect(warnings).to.deep.equal(['No usernames specified.']);
   });
 
-  it('creates a default options file when -f does not exist', async () => {
+  it('creates a default options file when --options does not exist, and exits without running', async () => {
     expect(await Utils.pathExists(optionsFile)).to.be.false;
-    const { warnings, exitCode } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
-    expect(exitCode).to.equal(1);
-    expect(warnings).to.deep.equal(['No usernames specified.']);
+    const { warnings, exitCode } = await runCommand(Unmask, ['--options', optionsFile], $$, mockOrg);
+    expect(exitCode).to.equal(0);
+    expect(warnings).to.deep.equal([]);
     const saved = JSON.parse((await Utils.readFile(path.resolve(optionsFile)))!);
     expect(saved.userQuery).to.equal('SELECT Id, username, IsActive, Email FROM User');
     expect(saved.sandboxes.map((s: any[]) => s[0])).to.deep.equal(['SNDBX1', 'SNDBX2', 'SNDBX3']);
+  });
+
+  it('still accepts the deprecated -f/--userFile aliases for --options', async () => {
+    for (const alias of ['-f', '--userFile']) {
+      await Utils.deleteFile(optionsFile);
+      const { exitCode } = await runCommand(Unmask, [alias, optionsFile], $$, mockOrg);
+      expect(exitCode, alias).to.equal(0);
+      expect(await Utils.pathExists(optionsFile), alias).to.be.true;
+    }
   });
 
   it('reports an error when the patch request fails', async () => {

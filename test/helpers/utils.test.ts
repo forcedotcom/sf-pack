@@ -1022,3 +1022,29 @@ describe('Utils.getRestResult Tests', () => {
     expect(result!.code).to.equal(204);
   });
 });
+
+describe('Utils.isUnder Tests', () => {
+  const source = path.join('proj', 'force-app');
+  it('is true for a file inside the source', () => {
+    expect(Utils.isUnder(path.join(source, 'main', 'Foo.cls'), source)).to.be.true;
+  });
+  it('is true for the source itself', () => {
+    expect(Utils.isUnder(source, source)).to.be.true;
+  });
+  it('is false for a look-alike prefix folder', () => {
+    expect(Utils.isUnder(path.join('proj', 'force-app2', 'x'), source)).to.be.false;
+    expect(Utils.isUnder('force-app2/x', 'force-app')).to.be.false;
+  });
+  it('handles mixed separators', () => {
+    expect(Utils.isUnder('proj\\force-app/main\\Foo.cls', 'proj/force-app')).to.equal(path.sep === '\\');
+    expect(Utils.isUnder('proj/force-app/main/Foo.cls', source)).to.be.true;
+  });
+  it('is false for a path outside the source', () => {
+    expect(Utils.isUnder(path.join('proj', 'other', 'Foo.cls'), source)).to.be.false;
+    expect(Utils.isUnder(path.join('proj'), source)).to.be.false;
+  });
+  it('is false for empty values', () => {
+    expect(Utils.isUnder('', source)).to.be.false;
+    expect(Utils.isUnder(path.join(source, 'x'), '')).to.be.false;
+  });
+});

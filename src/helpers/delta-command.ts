@@ -60,13 +60,37 @@ export abstract class DeltaCommandBase extends CommandBase {
     return flagsConfig;
   }
 
+  // The required values can come from the flags or the -o options file, so check them after loading
+  public static getMissingOptions(deltaOptions: DeltaOptions, deltaFlag: string): string | null {
+    const missing: string[] = [];
+    if (!deltaOptions.source) {
+      missing.push('-s/--source');
+    }
+    if (!deltaOptions.destination) {
+      missing.push('-d/--destination');
+    }
+    if (!deltaOptions.deltaFilePath) {
+      missing.push(deltaFlag);
+    }
+    return missing.length ? `Missing required value(s): ${missing.join(', ')}. Specify them as flags or in the -o options file.` : null;
+  }
+
+  // The flags that are ignored because the -o options file supplies those values
+  public static getIgnoredFlags(flags: any, deltaFlag: string): string[] {
+    if (!flags?.options) {
+      return [];
+    }
+    return ['source', 'destination', 'force', 'ignore', 'deletereport', 'copyfulldir', deltaFlag].filter(
+      (name) => flags[name] != null
+    );
+  }
+
   public static async getDeltaOptions(flags: any): Promise<DeltaOptions> {
     let deltaOptions = new DeltaOptions();
     if (!flags) {
       return deltaOptions;
     }
-    // Read/Write the options file if it does not exist already
-
+    // When an options file is specified it is the only source of the option values (the flags are ignored)
     if (flags.options) {
       deltaOptions = (await OptionsFactory.get(DeltaOptions, flags.options as unknown as string)) as DeltaOptions;
     } else {
@@ -79,7 +103,7 @@ export abstract class DeltaCommandBase extends CommandBase {
       if (flags.copyfulldir) {
         deltaOptions.fullCopyDirNames = flags.copyfulldir.split(',');
       } else {
-        deltaOptions.fullCopyDirNames = Constants.DEFAULT_COPY_DIR_LIST;
+        deltaOptions.fullCopyDirNames = [...Constants.DEFAULT_COPY_DIR_LIST];
       }
     }
     // --check is a dry run, even when the other settings come from an options file

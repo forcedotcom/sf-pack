@@ -12,7 +12,7 @@ const ID1 = '0AT000000000001AAA';
 const ID2 = '0AT000000000002AAA';
 const CSV1 = 'EVENT_TYPE,TIMESTAMP\nContentTransfer,20260101\n';
 
-describe('api eventlog Tests', () => {
+describe('api eventlog Tests', () => {
   after(async () => {
     await Setup.removeSuiteTmp('api-eventlog');
   });
@@ -158,6 +158,19 @@ describe('api eventlog Tests', () => {
     expect(warnings[0]).to.include('404');
     expect(logs).to.include(`Writing EventLogFile: ${path.join(outDir, `${ID2}.csv`)}`);
     expect(await fs.readdir(outDir)).to.deep.equal([`${ID2}.csv`]);
+  });
+
+  it('creates the default options file and does no work when --options does not exist', async () => {
+    const missing = path.join(dir, 'missing-eventlog-options.json');
+    const { logs, warnings, exitCode } = await runCommand(EventLog, ['--options', missing], $$, mockOrg);
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`Created default options file: ${missing}. Update it and re-run the command.`);
+    expect(JSON.parse(await fs.readFile(missing, 'utf8'))).to.be.an('object');
+    expect(mockOrg.restCalls).to.deep.equal([]);
+    expect(mockOrg.soql).to.deep.equal([]);
+    expect(await fs.readdir(outDir)).to.deep.equal([]);
   });
 
   it('does not use -o for the options flag (reserved for target-org)', () => {

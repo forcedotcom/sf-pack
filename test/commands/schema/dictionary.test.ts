@@ -27,7 +27,7 @@ const accountDescribe = {
   ],
 };
 
-describe('schema dictionary command Tests', () => {
+describe('schema dictionary command Tests', () => {
   after(async () => {
     await Setup.removeSuiteTmp('schema-dictionary');
   });
@@ -103,6 +103,21 @@ describe('schema dictionary command Tests', () => {
     expect(warnings).to.have.length(1);
     expect(warnings[0]).to.match(/EISDIR|illegal operation on a directory/i);
     expect(await Utils.pathExists(reportPath)).to.be.false;
+  });
+
+  it('creates the default options file and does no work when --options does not exist', async () => {
+    const missing = path.join(outDir, 'missing-options.json');
+    const { logs, warnings, exitCode } = await runCommand(Dictionary, ['-r', reportPath, '--options', missing], $$, mockOrg);
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`Created default options file: ${missing}. Update it and re-run the command.`);
+    expect(JSON.parse(await fs.readFile(missing, 'utf8'))).to.be.an('object');
+    expect(mockOrg.soql).to.deep.equal([]);
+    expect(mockOrg.describeCalls).to.deep.equal([]);
+    expect(mockOrg.restCalls).to.deep.equal([]);
+    expect(await Utils.pathExists(reportPath)).to.be.false;
+    expect(await Utils.pathExists(tmpSchemaFile())).to.be.false;
   });
 
   it('does not use -o as the alias of --options (it belongs to target-org)', () => {

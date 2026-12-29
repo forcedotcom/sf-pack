@@ -20,7 +20,7 @@ const profileXml = (field: string): string => `<?xml version="1.0" encoding="UTF
     </fieldPermissions>
 </Profile>`;
 
-describe('source xpath Tests', () => {
+describe('source xpath Tests', () => {
   after(async () => {
     await Setup.removeSuiteTmp('source-xpath');
   });
@@ -89,6 +89,19 @@ describe('source xpath Tests', () => {
     const { logs, exitCode } = await runCommand(XPath, ['--options', optionsPath], $$, mockOrg);
     expect(exitCode).to.equal(0);
     expect(logs).to.deep.equal(['Done.']);
+  });
+
+  it('creates the default options file and checks no files when --options does not exist', async () => {
+    await fs.writeFile(path.join(dir, 'bad.profile-meta.xml'), profileXml('Bad'));
+    const { logs, warnings, exitCode } = await runCommand(XPath, ['--options', optionsPath], $$, mockOrg);
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`Created default options file: ${optionsPath}. Update it and re-run the command.`);
+    expect(JSON.parse(await fs.readFile(optionsPath, 'utf8'))).to.not.equal(undefined); // default xpath options serialize rules as an array
+    expect(logs.some((l) => l.startsWith('Processing file:') || l.includes('Violation!'))).to.be.false;
+    expect(mockOrg.soql).to.deep.equal([]);
+    expect(mockOrg.restCalls).to.deep.equal([]);
   });
 
   it('does not accept -o for the options flag (it belongs to --target-org)', () => {

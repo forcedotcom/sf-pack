@@ -216,7 +216,7 @@ describe('DeltaProvider run behavior', () => {
       );
     });
 
-    it('swallows an error thrown while diffing and still returns metrics', async () => {
+    it('rethrows an error thrown while diffing', async () => {
       class Boom extends DeltaProvider {
         public name = 'boom';
         public deltaLineToken = '\t';
@@ -233,12 +233,15 @@ describe('DeltaProvider run behavior', () => {
       const provider = new Boom();
       provider.logFilePath = path.join(root, 'boom.log');
       const log = sinon.stub(console, 'log');
-      const metrics = await provider.run(opts());
-      log.restore();
-      expect(metrics).to.deep.equal({ Copy: 0, Del: 0, None: 0, Ign: 0 });
-      expect(await fs.readFile(provider.logFilePath, 'utf8')).to.contain(
-        'Metrics: {"Copy":0,"Del":0,"None":0,"Ign":0}'
-      );
+      let error: Error | undefined;
+      try {
+        await provider.run(opts());
+      } catch (err) {
+        error = err as Error;
+      } finally {
+        log.restore();
+      }
+      expect(error?.message).to.equal('kaboom');
     });
   });
 
@@ -411,6 +414,39 @@ describe('DeltaProvider run behavior', () => {
       const text = await fs.readFile(provider.logFilePath, 'utf8');
       expect(text).to.not.contain('old run');
       expect(text).to.contain('Begin Diff (git)');
+    });
+  });
+
+  describe('dry run and paired files', () => {
+    it('a dry run does not write the delete report', async () => {
+      const gone = path.join(src, 'classes', 'Gone.cls');
+      await gitLines(['D', gone]);
+      const metrics = await new Git.gitDeltaProvider().run(opts({ deleteReportFile: reportPath, isDryRun: true }));
+      expect(metrics.Del).to.equal(1);
+      expect(await exists(reportPath)).to.be.false;
+    });
+
+    it('copies a changed file and its -meta.xml sibling exactly once', async () => {
+      const cls = await write('classes/Foo.cls');
+      await write('classes/Foo.cls-meta.xml');
+      await write('classes/FooBar.cls');
+      await gitLines(['M', cls]);
+      const metrics = await new Git.gitDeltaProvider().run(opts());
+      expect(await listDest()).to.deep.equal(
+        sorted(path.join('classes', 'Foo.cls'), path.join('classes', 'Foo.cls-meta.xml'))
+      );
+      expect(metrics.Copy).to.equal(2);
+    });
+
+    it('copies both files once when both are reported as changed', async () => {
+      const cls = await write('classes/Foo.cls');
+      const meta = await write('classes/Foo.cls-meta.xml');
+      await gitLines(['M', cls], ['M', meta]);
+      const metrics = await new Git.gitDeltaProvider().run(opts());
+      expect(await listDest()).to.deep.equal(
+        sorted(path.join('classes', 'Foo.cls'), path.join('classes', 'Foo.cls-meta.xml'))
+      );
+      expect(metrics.Copy).to.equal(2);
     });
   });
 });

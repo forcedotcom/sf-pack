@@ -66,10 +66,18 @@ export default class Dictionary extends CommandBase {
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Dictionary);
-    // Read/Write the options file if it does not exist already
-    const options = await OptionsFactory.get(SchemaOptions, flags.options as string);
-    if (!options) {
-      this.raiseError('Unable to read options file.');
+    // A missing options file is created with the defaults and the command stops
+    let options: SchemaOptions | null;
+    if (flags.options) {
+      options = await this.loadOptionsFile(SchemaOptions, flags.options as string);
+      if (!options) {
+        return;
+      }
+    } else {
+      options = await OptionsFactory.get(SchemaOptions);
+      if (!options) {
+        this.raiseError('Unable to read options file.');
+      }
     }
     this.options = options;
 

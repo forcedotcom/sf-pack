@@ -43,10 +43,18 @@ export default class Template extends CommandBase {
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Template);
-    // Read/Write the options file if it does not exist already
-    const options = await OptionsFactory.get(TemplateOptions, flags.options as string);
-    if (!options) {
-      this.raiseError('Unable to read options file.');
+    // A missing options file is created with the defaults and the command stops
+    let options: TemplateOptions | null;
+    if (flags.options) {
+      options = await this.loadOptionsFile(TemplateOptions, flags.options as string);
+      if (!options) {
+        return;
+      }
+    } else {
+      options = await OptionsFactory.get(TemplateOptions);
+      if (!options) {
+        this.raiseError('Unable to read options file.');
+      }
     }
     this.options = options;
 

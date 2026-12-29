@@ -3,7 +3,6 @@ import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import { SfTasks as SfTasks } from '../../helpers/sf-tasks.js';
 import Utils from '../../helpers/utils.js';
-import { OptionsFactory } from '../../helpers/options-factory.js';
 import { ScaffoldOptions } from '../../helpers/scaffold-options.js';
 import SfProject from '../../helpers/sf-project.js';
 import { SfCore } from '../../helpers/sf-core.js';
@@ -151,12 +150,11 @@ export default class Scaffold extends CommandBase {
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Scaffold);
     let options: ScaffoldOptions | null;
-    // Read/Write the options file if it does not exist already
+    // A missing options file is created with the defaults and the command stops
     if (flags.options) {
-      const optionsFilePath: string = flags.options;
-      options = await OptionsFactory.get(ScaffoldOptions, optionsFilePath);
+      options = await this.loadOptionsFile(ScaffoldOptions, flags.options as string);
       if (!options) {
-        this.raiseError(`Unable to read options file: ${optionsFilePath}.`);
+        return;
       }
     } else {
       options = new ScaffoldOptions();

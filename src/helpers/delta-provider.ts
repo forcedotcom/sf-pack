@@ -39,6 +39,8 @@ export abstract class DeltaProvider {
 
   public deltaOptions = new DeltaOptions();
   public logFilePath: string | undefined;
+  // Receives the non-console log lines when no log file is configured
+  public debugLog: ((message: string) => void) | undefined;
 
   public abstract name: string;
   public abstract deltaLineToken: string;
@@ -71,6 +73,20 @@ export abstract class DeltaProvider {
     // A full copy path should not have a file ext - its a directory
     // NOTE: a directory *could* be names with an ext so we provide the argument switch
     return gotFullCopyPath && (allowFullCopyPathWithExt || !path.extname(fullCopyPath)) ? fullCopyPath : null;
+  }
+
+  // Does a sibling file name belong to the delta file's base name? ('Foo.cls' -> 'Foo.cls', 'Foo.cls-meta.xml' but not 'Foo.Bar.cls')
+  public static isSiblingName(fileName: string, deltaFileName: string): boolean {
+    const base = SchemaUtils.getMetadataBaseName(deltaFileName);
+    if (!base) {
+      // no base name (i.e. a dotfile) - only the file itself matches
+      return fileName === deltaFileName;
+    }
+    const prefix = `${base}.`;
+    if (!fileName.startsWith(prefix)) {
+      return false;
+    }
+    return /^[^.]+(-meta\.xml)?$/.test(fileName.slice(prefix.length));
   }
 
   public static getMetadataPair(filePath: string): string[] | null {
@@ -126,8 +142,31 @@ export abstract class DeltaProvider {
       const forceFile = deltaOptions.forceFile;
       const ignoreFile = deltaOptions.ignoreFile;
       const isDryRun = deltaOptions.isDryRun;
-      const ignoreSet = new Set();
-      const copiedSet = new Set();
+      const ignoreSet = new Set<string>();
+      const forceSet = new Set<string>();
+      const copiedSet = new Set<string>();
+      const alreadyLogged = new Set<string>();
+      // Each folder is listed once per run
+      const listings = new Map<string, string[]>();
+      const listFiles = async (dir: string, isRecursive: boolean): Promise<string[]> => {
+        const key = `${isRecursive ? 'r' : 'f'}|${dir}`;
+        let files = listings.get(key);
+        if (!files) {
+          files = [];
+          for await (const filePath of Utils.getFiles(dir, isRecursive)) {
+            files.push(filePath);
+          }
+          listings.set(key, files);
+        }
+        return files;
+      };
+      const logAlreadyCopied = async (filePath: string): Promise<void> => {
+        if (!alreadyLogged.has(filePath)) {
+          alreadyLogged.add(filePath);
+          await this.logMessage(`Already Copied ${filePath} - skipping`);
+        }
+      };
+      const toDestination = (filePath: string): string => path.join(destination, path.relative(source, filePath));
 
       // No destination? no need to continue
       if (!destination) {
@@ -135,10 +174,10 @@ export abstract class DeltaProvider {
         return metrics;
       }
       // Create Deleted Report File
-      if (deleteReportFile && destination) {
+      // A dry run never touches the report
+      if (deleteReportFile && destination && !isDryRun) {
         try {
-          // write the deleted-files.txt report into the parent folder of the destination
-          // Reset log file
+          // Reset the report
           await Utils.deleteFile(deleteReportFile);
         } catch (err: any) {
           if (!Utils.isENOENT(err)) {
@@ -149,8 +188,10 @@ export abstract class DeltaProvider {
 
       if (ignoreFile) {
         await this.logMessage('Ignore Set:');
-        for await (const line of Utils.readFileLines(ignoreFile)) {
-          for await (const filePath of Utils.getFiles(line)) {
+        for await (const entry of this.readEntries(ignoreFile)) {
+          // Entries that no longer exist (deleted files) must match too
+          ignoreSet.add(entry);
+          for await (const filePath of Utils.getFiles(entry)) {
             ignoreSet.add(Utils.normalizePath(filePath));
             await this.logMessage(`\t${filePath}`);
           }
@@ -167,22 +208,17 @@ export abstract class DeltaProvider {
       await this.loadDeltaFile();
 
       if (forceFile) {
-        if (this.deltas.size > 0) {
-          // Remove the force entries from the hash so they
-          // 'act' like new files and are copied to the destination.
-          await this.logMessage('Pruning force file entries from deltas.', true);
-          for await (const line of Utils.readFileLines(forceFile)) {
-            for await (const filePath of Utils.getFiles(line)) {
-              if (this.deltas.delete(filePath)) {
-                await this.logMessage(`Purged: ${filePath}`, true);
-              }
-            }
+        // Forced files (that exist) are always treated as added files
+        for await (const entry of this.readEntries(forceFile)) {
+          for await (const filePath of Utils.getFiles(entry)) {
+            forceSet.add(Utils.normalizePath(filePath));
           }
         }
       }
 
       await this.logMessage(`Scanning folder: ${source}.`, true);
-      for await (const delta of this.diff(source)) {
+      let reportFolderCreated = false;
+      for await (const delta of this.diffWithForce(source, forceSet)) {
         const deltaKind = delta.deltaKind;
         const deltaFile = delta.deltaFile;
         if (ignoreSet.has(deltaFile)) {
@@ -195,7 +231,11 @@ export abstract class DeltaProvider {
           // [D]eleted files
           case DeltaProvider.deltaTypeKind.D:
             await this.logMessage(`DELETED File: ${deltaFile}`);
-            if (deleteReportFile) {
+            if (deleteReportFile && !isDryRun) {
+              if (!reportFolderCreated) {
+                await Utils.mkDirPath(deleteReportFile, true);
+                reportFolderCreated = true;
+              }
               await fs.appendFile(deleteReportFile, deltaFile + Constants.EOL);
             }
             metrics.Del++;
@@ -219,7 +259,7 @@ export abstract class DeltaProvider {
                 if (!(await Utils.pathExists(pairedFile))) {
                   continue;
                 }
-                const pairedDest = pairedFile.replace(source, destination);
+                const pairedDest = toDestination(pairedFile);
                 if (!isDryRun) {
                   await Utils.copyFile(pairedFile, pairedDest);
                 }
@@ -238,7 +278,7 @@ export abstract class DeltaProvider {
                 await this.logMessage(`Delta (${deltaKind}) ignored Bot anchor: ${anchorFile}`, true);
                 metrics.Ign++;
               } else if (!copiedSet.has(anchorFile) && await Utils.pathExists(anchorFile)) {
-                const anchorDest = anchorFile.replace(source, destination);
+                const anchorDest = toDestination(anchorFile);
                 if (!isDryRun) {
                   await Utils.copyFile(anchorFile, anchorDest);
                 }
@@ -251,20 +291,23 @@ export abstract class DeltaProvider {
             // check the source folder for associated files.
             const fullCopyPath = DeltaProvider.getFullCopyPath(deltaFile, deltaOptions.fullCopyDirNames);
             const dirName = fullCopyPath ?? path.dirname(deltaFile);
-            const deltaFileBaseName = `${SchemaUtils.getMetadataBaseName(deltaFile)}.`;
-            for await (const filePath of Utils.getFiles(dirName, fullCopyPath != null)) {
+            const deltaFileName = path.basename(deltaFile);
+            for (const filePath of await listFiles(dirName, fullCopyPath != null)) {
               // have we already processed this file?
               if (copiedSet.has(filePath)) {
-                await this.logMessage(`Already Copied ${filePath} - skipping`);
+                await logAlreadyCopied(filePath);
                 continue;
               }
-              if ((fullCopyPath !== null && filePath.startsWith(fullCopyPath)) || path.basename(filePath).startsWith(deltaFileBaseName)) {
+              if (
+                (fullCopyPath !== null && filePath.startsWith(fullCopyPath)) ||
+                DeltaProvider.isSiblingName(path.basename(filePath), deltaFileName)
+              ) {
                 // are we ignoring this file?
                 if (ignoreSet.has(filePath)) {
                   await this.logMessage(`Delta (${deltaKind}) ignored: ${filePath}`, true);
                   metrics.Ign++;
                 } else {
-                  const destinationPath = filePath.replace(source, destination);
+                  const destinationPath = toDestination(filePath);
                   if (!isDryRun) {
                     await Utils.copyFile(filePath, destinationPath);
                   }
@@ -278,23 +321,25 @@ export abstract class DeltaProvider {
             // so let's check there
             const parentDirName = path.dirname(dirName);
             const deltaParentBaseName = `${path.basename(dirName)}.`;
-            for await (const parentFilePath of Utils.getFiles(parentDirName, false)) {
+            for (const parentFilePath of await listFiles(parentDirName, false)) {
               // have we already processed this file?
               if (copiedSet.has(parentFilePath)) {
-                await this.logMessage(`Already Copied ${parentFilePath} - skipping`);
+                await logAlreadyCopied(parentFilePath);
                 continue;
               }
-              // are we ignoring this file?
-              if (ignoreSet.has(parentFilePath)) {
-                await this.logMessage(`Delta (${deltaKind}) ignored: ${parentFilePath}`, true);
-                metrics.Ign++;
-                continue;
-              }
+              const parentFileName = path.basename(parentFilePath);
               if (
-                path.basename(parentFilePath).startsWith(deltaParentBaseName) &&
-                parentFilePath.endsWith(Constants.METADATA_FILE_SUFFIX)
+                parentFileName.startsWith(deltaParentBaseName) &&
+                parentFileName.endsWith(Constants.METADATA_FILE_SUFFIX) &&
+                /^[^.]+-meta\.xml$/.test(parentFileName.slice(deltaParentBaseName.length))
               ) {
-                const destinationPath = parentFilePath.replace(source, destination);
+                // are we ignoring this file?
+                if (ignoreSet.has(parentFilePath)) {
+                  await this.logMessage(`Delta (${deltaKind}) ignored: ${parentFilePath}`, true);
+                  metrics.Ign++;
+                  continue;
+                }
+                const destinationPath = toDestination(parentFilePath);
                 if (!isDryRun) {
                   await Utils.copyFile(parentFilePath, destinationPath);
                 }
@@ -314,11 +359,47 @@ export abstract class DeltaProvider {
         }
       }
     } catch (err) {
-      await this.logMessage(JSON.stringify(err), true);
+      const error = err as Error;
+      await this.logMessage(`Delta failed: ${error?.message ?? String(err)}`, true);
+      if (error?.stack) {
+        await this.logMessage(error.stack);
+      }
+      // Let the command report the failure (non-zero exit code)
+      throw err;
     } finally {
       await this.logMessage(`Metrics: ${JSON.stringify(metrics)}`, true);
     }
     return metrics;
+  }
+
+  // Trimmed, normalized, non-blank lines of a force/ignore file
+  public async *readEntries(entriesFile: string): AsyncGenerator<string, void, void> {
+    for await (const line of Utils.readFileLines(entriesFile)) {
+      const entry = line?.trim();
+      if (entry) {
+        yield Utils.normalizePath(entry);
+      }
+    }
+  }
+
+  // Forced files that exist are reported as Added, whatever the provider found (or didn't find) for them.
+  public async *diffWithForce(source: string, forceSet: Set<string>): AsyncGenerator<Delta, void, void> {
+    const seen = new Set<string>();
+    for await (const delta of this.diff(source)) {
+      if (forceSet.has(delta.deltaFile) && delta.deltaKind !== DeltaProvider.deltaTypeKind.D) {
+        seen.add(delta.deltaFile);
+        await this.logMessage(`Forced: ${delta.deltaFile}`);
+        yield new Delta(DeltaProvider.deltaTypeKind.A, delta.deltaFile);
+      } else {
+        yield delta;
+      }
+    }
+    for (const forcedFile of forceSet) {
+      if (!seen.has(forcedFile) && Utils.isUnder(forcedFile, source)) {
+        await this.logMessage(`Forced: ${forcedFile}`);
+        yield new Delta(DeltaProvider.deltaTypeKind.A, forcedFile);
+      }
+    }
   }
 
   public async loadDeltaFile(deltaFilePath?: string): Promise<void> {
@@ -352,6 +433,8 @@ export abstract class DeltaProvider {
       } else {
         await fs.appendFile(this.logFilePath, `${JSON.stringify(message)}${Constants.EOL}`);
       }
+    } else if (this.debugLog) {
+      this.debugLog(typeof message === 'string' ? message : JSON.stringify(message));
     }
     if (includeConsole || this.deltaOptions.logAllMessagesToConsole) {
       /* eslint-disable-next-line no-console */

@@ -33,7 +33,7 @@ export default class Git extends CommandBase {
       source = source ? Utils.normalizePath(source) : this.deltaOptions.source;
       for (const [deltaFile, deltaKind] of this.deltas) {
         // Did we exclude the filepath?
-        if (!deltaFile.startsWith(source)) {
+        if (!Utils.isUnder(deltaFile, source)) {
           await this.logMessage(`Skipping delta file line: '${deltaFile}' not in source path: '${source}'.`, true);
           continue;
         }
@@ -62,12 +62,27 @@ export default class Git extends CommandBase {
 
   protected async runInternal(): Promise<void> {
     const { flags } = await this.parse(Git);
+    if (flags.options) {
+      // A missing options file is created with the defaults and the command stops
+      if (!(await this.loadOptionsFile(DeltaOptions, flags.options as string))) {
+        return;
+      }
+      const ignored = DeltaCommandBase.getIgnoredFlags(flags, 'git');
+      if (ignored.length) {
+        this.warn(`-o was specified: ignoring --${ignored.join(', --')}; the values in the options file are used.`);
+      }
+    }
     const deltaOptions = await DeltaCommandBase.getDeltaOptions(flags);
-    if (!deltaOptions.deltaFilePath) {
+    if (!flags.options && flags.git) {
       deltaOptions.deltaFilePath = flags.git;
+    }
+    const missing = DeltaCommandBase.getMissingOptions(deltaOptions, '-g/--git');
+    if (missing) {
+      this.raiseError(missing);
     }
 
     const provider = new Git.gitDeltaProvider();
+    provider.debugLog = (message: string): void => this.debug(message);
     await provider.run(deltaOptions);
   }
 }

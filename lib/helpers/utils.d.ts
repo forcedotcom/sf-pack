@@ -77,6 +77,11 @@ export default class Utils {
     static getRestResult(action: RestAction, url: string, parameter?: any, headers?: any, validStatusCodes?: number[], isFollowRedirects?: boolean): Promise<RestResult | undefined>;
     static toRestResult(response: HttpResponse): RestResult;
     static normalizePath(filePath: string): string;
+    /**
+     * True when filePath is the source itself or is located below it.
+     * Compares path segments, so 'force-app2/x' is not under 'force-app'.
+     */
+    static isUnder(filePath: string, source: string): boolean;
     static parseDelimitedLine(delimitedLine: string, delimiter?: string, wrapperChars?: string[], skipChars?: string[]): string[] | undefined;
     static parseCSVFile(csvFilePath: string, delimiter?: string, wrapperChars?: string[]): AsyncGenerator<any, void, void>;
     static getMIMEType(filename: string): string;
