@@ -57,7 +57,6 @@ export abstract class FileBase extends CommandBase {
   protected metadataName: string = null as unknown as string;
 
   protected async runInternal(): Promise<void> {
-    // this.flags = (await this.parse(FileBase))?.flags;
     await this.parseFlags();
     
     this.records = this.flags.records;

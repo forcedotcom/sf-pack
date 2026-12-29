@@ -6,11 +6,9 @@ import {
   FileProperties,
 } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
-import { AuthInfo, Connection, Org, AuthFields } from '@salesforce/core';
-import { ConfigAggregator, ConfigInfo } from '@salesforce/core';
+import { AuthInfo, Connection, Lifecycle, Org, AuthFields } from '@salesforce/core';
 import Utils, { RestResult } from './utils.js';
 import { RestAction } from './utils.js';
-import Constants from './constants.js';
 import { SfCore } from './sf-core.js';
 import { SfFolder, SfQuery, SfEntity } from './sf-query.js';
 import { ApiKind, SfClient } from './sf-client.js';
@@ -30,43 +28,6 @@ export class SfJobInfo {
     this.maxStatusCount = 0;
   }
 
-  public static fromRestResult(result: RestResult): SfJobInfo | null {
-    if (!result) {
-      return null;
-    }
-    const jobInfo = new SfJobInfo();
-    jobInfo.createdDate = new Date().toISOString();
-    if (result.isError) {
-      jobInfo.state = 'Failed';
-    } else {
-      jobInfo.state = 'Queued';
-      jobInfo.id = result.body;
-    }
-    return jobInfo;
-  }
-
-  public static fromResults(results: any): SfJobInfo | null {
-    if (!results) {
-      return null;
-    }
-    const jobInfo = new SfJobInfo();
-    if (results) {
-      if (results?.[0]) {
-        // If there is a jobId then we have a batch job
-        // If not its is a single job
-        if (results[0].jobId) {
-          jobInfo.id = results[0].jobId;
-          jobInfo.batchId = results[0].id;
-        } else {
-          jobInfo.id = results[0].id;
-        }
-        jobInfo.state = results[0].state;
-        jobInfo.createdDate = results[0].createdDate;
-      }
-    }
-    return jobInfo;
-  }
-
   public isDone(): boolean {
     // Holding1, Queued, Preparing, Processing, Aborted, Completed,Failed
     return this.state === 'Aborted' || this.state === 'Completed' || this.state === 'Failed' || this.state === 'Closed';
@@ -74,15 +35,8 @@ export class SfJobInfo {
 }
 
 export class SfTasks {
-  public static defaultMetaTypes = [
-    'ApexClass',
-    'ApexPage',
-    'CustomApplication',
-    'CustomObject',
-    'CustomTab',
-    'PermissionSet',
-    'Profile',
-  ];
+  // The Metadata API accepts at most 3 queries per list call
+  protected static readonly MAX_LIST_QUERIES = 3;
 
   protected static proFolderPaths: Map<string, string> | null = null;
 
@@ -127,8 +81,26 @@ export class SfTasks {
             folderPathMap = await this.getFolderSOQLData(org);
           }
 
-          // Iterate all the folder metas
+          // Get all the folder metas, then list their contents in batches (one call per 3 folders)
+          const folderMetas: FileProperties[] = [];
           for await (const folderMeta of this.listMetadata(org, folderMetaName, null, namespaces)) {
+            folderMetas.push(folderMeta);
+          }
+          const items = await this.listMetadataQueries(
+            org,
+            folderMetas.map((f): ListMetadataQuery => ({ type: describeMetadata.xmlName as string, folder: f.fullName })),
+            namespaces
+          );
+          // Items are named '<folder>/<name>'
+          const itemsByFolder = new Map<string, FileProperties[]>();
+          for (const item of items) {
+            const folderName = path.posix.dirname(item.fullName);
+            const folderItems = itemsByFolder.get(folderName) ?? [];
+            folderItems.push(item);
+            itemsByFolder.set(folderName, folderItems);
+          }
+
+          for (const folderMeta of folderMetas) {
             // Set the parent Id (used for nested folders)
             // Salesforce does not return the full path in the metadada
             //
@@ -138,19 +110,18 @@ export class SfTasks {
             // Add the meta for just the folder
             members.push(folderPath);
 
-            for await (const inFolderMetadata of this.listMetadata(
-              org,
-              describeMetadata.xmlName as string,
-              folderMeta.fullName,
-              namespaces
-            )) {
+            for (const inFolderMetadata of itemsByFolder.get(folderMeta.fullName) ?? []) {
               // Add the meta for the item in the folder
               members.push([folderPath, path.basename(inFolderMetadata.fullName)].join('/'));
             }
           }
         }
       } catch (err) {
-        SfUI.writeMessageCallback(`ERROR: ${JSON.stringify(err)}`);
+        const message = err instanceof Error ? err.message : JSON.stringify(err);
+        SfUI.writeMessageCallback(`ERROR: ${message}`);
+        await Lifecycle.getInstance().emitWarning(
+          `Unable to retrieve metadata type '${describeMetadata.xmlName as string}': ${message}. The type may be incomplete or missing from the package.`
+        );
       }
 
       yield { name: describeMetadata.xmlName, members };
@@ -167,21 +138,9 @@ export class SfTasks {
       return;
     }
 
-    const conn = org.getConnection();
     const query: ListMetadataQuery = folder ? { type: metadataType, folder } : { type: metadataType };
-
-    const results: FileProperties[] = await conn.metadata.list(query);
-    if (results) {
-      for (const result of results) {
-        // If we have a metadata namespace AND
-        //  We are excluding namespaces OR
-        //  The list of allowed namespaces does not include the metadata namespace
-        // Continue.
-        if (result.namespacePrefix && !namespaces?.has(result.namespacePrefix)) {
-          continue;
-        }
-        yield result;
-      }
+    for (const result of await this.listMetadataQueries(org, [query], namespaces)) {
+      yield result;
     }
   }
 
@@ -195,12 +154,16 @@ export class SfTasks {
       return null;
     }
     const response = new Map<string, FileProperties[]>();
-    for (const metadataType of metadataTypes) {
-      const members = [] as FileProperties[];
-      for await (const member of this.listMetadata(org, metadataType, folder, namespaces)) {
-        members.push(member);
-      }
-      response.set(metadataType, members);
+    const types = [...metadataTypes];
+    const queries = types.map((type): ListMetadataQuery => (folder ? { type, folder } : { type }));
+    const results = await this.listMetadataQueries(org, queries, namespaces);
+    for (const metadataType of types) {
+      response.set(metadataType, []);
+    }
+    for (const result of results) {
+      // A single type needs no attribution, otherwise group by the type reported by the API
+      const owner = types.length === 1 ? types[0] : result.type;
+      response.get(owner)?.push(result);
     }
     return response;
   }
@@ -313,109 +276,6 @@ export class SfTasks {
     return authInfo.getFields(true);
   }
 
-  public static getMapFromSourceTrackingStatus(sourceTrackingStatues: any[]): any {
-    if (!sourceTrackingStatues) {
-      return null;
-    }
-    const metadataMap: Map<string, string[]> = new Map<string, string[]>();
-    const conflictTypes: Map<string, string[]> = new Map<string, string[]>();
-    const deleteTypes: Map<string, string[]> = new Map<string, string[]>();
-
-    for (const status of sourceTrackingStatues) {
-      /*
-              Actions: Add, Changed, Deleted
-              {
-                "state": "Local Add",
-                "fullName": "SF86_Template",
-                "type": "StaticResource",
-                "filePath": "force-app\\main\\default\\staticresources\\SF86_Template.xml"
-              },
-              {
-                "state": "Remote Add",
-                "fullName": "Admin",
-                "type": "Profile",
-                "filePath": null
-              },
-               {
-                "state": "Remote Changed (Conflict)",
-                "fullName": "Custom%3A Support Profile",
-                "type": "Profile",
-                "filePath": "force-app\\main\\default\\profiles\\Custom%3A Support Profile.profile-meta.xml"
-              },
-            */
-      const actionParts = status.state.split(' ');
-      const typeName: string = status.type.trim().endsWith('Folder')
-        ? status.type.replace(/Folder/, '').trim()
-        : status.type.trim();
-      const fullName: string = status.fullName.trim();
-
-      let collection: Map<string, string[]> | null = null;
-      if (status.state.includes('(Conflict)')) {
-        collection = conflictTypes;
-      } else if (actionParts[0] === 'Remote') {
-        switch (actionParts[1]) {
-          case 'Add':
-          case 'Changed':
-            collection = metadataMap;
-            break;
-          case 'Deleted':
-            collection = deleteTypes;
-            break;
-          default:
-            throw new Error(`Unknown Action: ${actionParts[1] as string}`);
-        }
-      }
-      if (collection != null) {
-        if (!collection.has(typeName)) {
-          collection.set(typeName, [fullName]);
-        } else {
-          collection.get(typeName)!.push(fullName);
-        }
-      }
-    }
-    return {
-      map: metadataMap,
-      conflicts: conflictTypes,
-      deletes: deleteTypes,
-    };
-  }
-
-  public static async getConfigValue(configName: string): Promise<string> {
-    const aggregator = await ConfigAggregator.create();
-    const info: ConfigInfo = aggregator.getInfo(configName);
-    return info?.value as string;
-  }
-
-  public static async getMaxQueryLimit(): Promise<number> {
-    return Number(await SfTasks.getConfigValue(Constants.SF_CONFIG_MAX_QUERY_LIMIT));
-  }
-
-  public static async getDefaultOrgAlias(): Promise<string> {
-    return SfTasks.getConfigValue(Constants.SF_CONFIG_DEFAULT_USERNAME);
-  }
-
-  public static getUnsupportedMetadataTypesFromReport(reportTypes: Record<string, any> | null | undefined): string[] {
-    if (!reportTypes || typeof reportTypes !== 'object') {
-      return [];
-    }
-    const types: string[] = [];
-    for (const [key, value] of Object.entries(reportTypes)) {
-      if (value?.channels && !value.channels.metadataApi) {
-        types.push(key);
-      }
-    }
-    return Utils.sortArray(types) as string[];
-  }
-
-  public static async getUnsupportedMetadataTypes(): Promise<string[]> {
-    const result = await Utils.getRestResult(RestAction.GET, Constants.METADATA_COVERAGE_REPORT_URL);
-    if (!result || result.isError === true) {
-      return [] as string[];
-    }
-    const reportTypes: Record<string, any> | null | undefined = result.getContent()?.types;
-    return SfTasks.getUnsupportedMetadataTypesFromReport(reportTypes);
-  }
-
   public static async getConnection(username: string): Promise<Connection | null> {
     if (!username) {
       return null;
@@ -425,39 +285,32 @@ export class SfTasks {
     return connection;
   }
 
-  public static async executeAnonymousBlock(org: Org, apex: string): Promise<RestResult | null> {
-    if (!org || !apex) {
-      return null;
+  /**
+   * Lists metadata for any number of queries, batching them into the Metadata API limit
+   * of 3 queries per list call. Results are returned in query order.
+   */
+  protected static async listMetadataQueries(
+    org: Org,
+    queries: ListMetadataQuery[],
+    namespaces: Set<string> | null = null
+  ): Promise<FileProperties[]> {
+    const conn = org.getConnection();
+    const response: FileProperties[] = [];
+    for (let i = 0; i < queries.length; i += SfTasks.MAX_LIST_QUERIES) {
+      const batch = queries.slice(i, i + SfTasks.MAX_LIST_QUERIES);
+      const results: FileProperties[] = await conn.metadata.list(batch.length === 1 ? batch[0] : batch);
+      for (const result of results ?? []) {
+        // If we have a metadata namespace AND
+        //  We are excluding namespaces OR
+        //  The list of allowed namespaces does not include the metadata namespace
+        // Continue.
+        if (result.namespacePrefix && !namespaces?.has(result.namespacePrefix)) {
+          continue;
+        }
+        response.push(result);
+      }
     }
-
-    // https://developer.salesforce.com/docs/atlas.en-us.api_tooling.meta/api_tooling/intro_rest_resources.htm
-    // req.setEndpoint('https://MyDomainName.my.salesforce.com/services/data/v59.0/tooling/executeAnonymous/?
-    // anonymousBody=System.debug('Test')%3B');
-    // req.setMethod('GET');
-    const client = new SfClient(org);
-    const uri = `${await client.getBaseUri(ApiKind.TOOLING)}executeAnonymous/?anonymousBody=${encodeURI(apex)}`;
-
-    // NOTE: If this returns 500 the daily limit may have been reached
-    const result = await client.doAction(RestAction.GET, uri);
-    if (!result.isError) {
-      // Count a compiler or execution error as a failure
-      result.isError = !result.body.compiled || !result.body.success;
-    }
-
-    return result;
-  }
-
-  public static async getOrgLimits(org: Org): Promise<RestResult | null> {
-    if (!org) {
-      return null;
-    }
-
-    // https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_limits.htm
-    const client = new SfClient(org);
-    const uri = `${await client.getBaseUri(ApiKind.LIMITS)}`;
-
-    const result = await client.doAction(RestAction.GET, uri);
-    return result;
+    return response;
   }
 
   private static async getFolderSOQLData(org: Org): Promise<Map<string, string>> {

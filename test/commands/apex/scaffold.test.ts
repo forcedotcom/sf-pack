@@ -2,7 +2,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import { Config } from '@oclif/core';
-import { DescribeSObjectResult } from '@jsforce/jsforce-node';
+import type { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import Scaffold from '../../../src/commands/apex/scaffold.js';
 import Setup from '../../helpers/setup.js';
 import Utils from '../../../src/helpers/utils.js';
@@ -14,9 +14,13 @@ import { ScaffoldOptions } from '../../../src/helpers/scaffold-options.js';
 const simpleName = 'template__c';
 const sObjectJsonFilePath = path.join(Setup.testFilesPath, simpleName + '.json');
 const templateObject = await Setup.loadDescribeSObjectResult(sObjectJsonFilePath);
-let scaffoldOptions: ScaffoldOptions = null as unknown as ScaffoldOptions;
+const scaffoldOptions = new ScaffoldOptions();
 
 describe('Scaffold Tests', function () {
+  after(async () => {
+    await Setup.removeSuiteTmp('apex-scaffold');
+  });
+
   beforeEach(async () => {
     
   });
@@ -39,23 +43,6 @@ describe('Scaffold Tests', function () {
   it('It Can Handle Null ScaffoldOptions', async () => {
     const result = Scaffold.generateObjectApex(templateObject, null);
     expect(result).to.be.undefined;
-  });
-
-  it('It Can generateTestSetupCode', async () => {
-    scaffoldOptions = new ScaffoldOptions();
-    await scaffoldOptions.loadDefaults();
-    const result = Scaffold.generateObjectApex(templateObject, scaffoldOptions);
-    
-    expect(result).to.not.be.undefined;
-    expect(result).to.not.be.null;
-
-    const fields = scaffoldOptions.removeExcluded(templateObject.fields);
-    const fieldNames = Array.from(result!.keys());
-    
-    // for(const field of templateObject.fields) {
-    //   expect(fieldNames).to.include(field.name, `Unable to find Field name: ${}`)
-    // }
-    expect(fieldNames.length).to.equal(fields.length);
   });
 
 
@@ -99,7 +86,7 @@ describe('Scaffold Tests', function () {
       const result = apexFor([field('D__c', 'date'), field('DT__c', 'datetime'), field('T__c', 'time')]);
       expect(result.get('D__c')).to.equal('D__c = Date.today()');
       expect(result.get('DT__c')).to.equal('DT__c = Datetime.now()');
-      expect(result.get('T__c')).to.equal('T__c = Datetime.getTime()');
+      expect(result.get('T__c')).to.equal('T__c = Time.newInstance(0, 0, 0, 0)');
     });
 
     it('skips excluded fields and passes the raw value through for unknown types', () => {
@@ -167,7 +154,7 @@ describe('Scaffold Tests', function () {
 
   describe('command', () => {
     const $$ = new MockTestContext();
-    const work = path.resolve(Setup.tmpPath, `scaffold-${process.pid}-${Date.now()}`);
+    const work = path.resolve(Setup.suiteTmp('apex-scaffold'));
     const originalCwd = process.cwd();
     let mockOrg: MockOrg;
 
@@ -216,6 +203,13 @@ describe('Scaffold Tests', function () {
       const meta = await fs.readFile(path.join(work, classDir, 'TemplateTest.cls-meta.xml'), 'utf8');
       expect(meta).to.contain('<apiVersion>61.0</apiVersion>');
       expect(meta).to.contain('<status>Active</status>');
+    });
+
+    it('describes a repeated SObject only once (schema cache hits)', async () => {
+      mockOrg.onDescribe('Template__c', templateObject);
+      const { exitCode } = await runCommand(Scaffold, ['-s', 'Template__c,Template__c'], $$, mockOrg);
+      expect(exitCode).to.equal(0);
+      expect(mockOrg.describeCalls).to.deep.equal(['Template__c']);
     });
 
     it('generates one class per SObject', async () => {

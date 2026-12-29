@@ -40,14 +40,8 @@ describe('sf-client NUTs', () => {
     }
   });
 
-  it('getInstanceUrl / getMaxApiVersion', async () => {
-    expect(await client.getInstanceUrl(false)).to.match(/^https:\/\//);
+  it('getMaxApiVersion', async () => {
     expect(await client.getMaxApiVersion()).to.match(/^\d+\.\d+$/);
-  });
-
-  it('getMetadataSchema describes Account', async () => {
-    const result = await client.getMetadataSchema('Account');
-    expect(result.body.name).to.equal('Account');
   });
 
   it('getById / getByIds read live records', async () => {
@@ -65,24 +59,11 @@ describe('sf-client NUTs', () => {
 
   it('handles real 404s', async () => {
     try {
-      await client.getMetadataSchema('Bogus__c');
-      expect.fail('expected a 404');
-    } catch (err) {
-      expect((err as Error).message).to.contain('404');
-    }
-    try {
       await client.getById('Account', '001000000000000AAA');
       expect.fail('expected a 404');
     } catch (err) {
       expect((err as Error).message).to.contain('404');
     }
-  });
-
-  it('updateByRecord (PATCH) and read back', async () => {
-    const id = await makeAccount();
-    const desc = new Date().toJSON();
-    await client.updateByRecord('Account', { Id: id, Description: desc }, 'Id');
-    expect((await client.getById('Account', id)).body.Description).to.equal(desc);
   });
 
   it('updateByRecords (PATCH) and read back', async () => {

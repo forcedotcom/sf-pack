@@ -1,5 +1,5 @@
 import { Ux, SfCommand, Flags } from '@salesforce/sf-plugins-core';
-import { Messages, Org, Connection } from '@salesforce/core';
+import { Messages, Org, Connection, SfError } from '@salesforce/core';
 import Utils from './utils.js';
 
 // Initialize Messages with the current plugin directory
@@ -124,6 +124,13 @@ export abstract class CommandBase extends SfCommand<void> {
       error = throwErr ? new Error(message) : null;
     }
     
+    // With --json the failure must be reported in the JSON (status 1), not only as a warning
+    if (this.jsonEnabled()) {
+      const cause = err instanceof Error ? err : undefined;
+      const name = cause?.name && cause.name !== 'Error' ? cause.name : 'CommandError';
+      throw new SfError(message, name, [], 1, cause);
+    }
+
     this.warn(message);
     if(error) {
       throw error;

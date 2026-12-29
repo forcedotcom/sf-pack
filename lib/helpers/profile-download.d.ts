@@ -24,7 +24,6 @@ export declare class ProfileDownload {
     profileList: string[];
     profileIDMap: Map<string, string>;
     rootDir: string;
-    private static org;
     profileFilePath: Map<string, string>;
     constructor(org: Org, profileList: string[], profileIDMap: Map<string, string>, rootDir: string);
     static processMissingObjectPermissions(objectData: ObjPermissionStructure[], includedObjects: string[]): Map<string, any>;

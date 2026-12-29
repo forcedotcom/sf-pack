@@ -8,7 +8,11 @@ import Setup from '../../helpers/setup.js';
 import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 
-describe('package permissions Tests', () => {
+describe('package permissions Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('pkg-permissions');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
   let dir: string;
@@ -62,7 +66,7 @@ describe('package permissions Tests', () => {
       listTypes.push(query.type);
       return listing[query.type] ?? [];
     });
-    dir = Setup.getTmpPath(`pkg-perm-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+    dir = Setup.suiteTmp('pkg-permissions');
     await Utils.mkDirPath(dir);
     pkgPath = path.join(dir, 'package-permissions.xml');
   });
@@ -113,6 +117,23 @@ describe('package permissions Tests', () => {
     expect([...types.keys()]).to.deep.equal(['ApexClass', 'PermissionSet']);
     expect(types.get('PermissionSet')).to.deep.equal(['PS_One', 'PS_Two']);
     expect(xmlMerge.getType((await Utils.readObjectFromXmlFile(pkgPath)).Package, 'Profile')).to.be.null;
+  });
+
+  it('includes every matching child type of the same parent', async () => {
+    const { warnings, exitCode } = await runCommand(
+      Permissions,
+      ['-x', pkgPath, '-m', 'CustomField,ListView'],
+      $$,
+      mockOrg
+    );
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(listTypes).to.have.members(['CustomField', 'ListView']);
+
+    const types = await getTypes(pkgPath);
+    expect([...types.keys()]).to.have.members(['CustomField', 'ListView']);
+    expect(types.get('CustomField')).to.deep.equal(['Account.Foo__c']);
+    expect(types.get('ListView')).to.deep.equal(['*']);
   });
 
   it('errors when the package folder does not exist', async () => {

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect } from 'chai';
-import { OptionsBase, OptionsSettings } from '../../src/helpers/options.js';
+import { OptionsSettings } from '../../src/helpers/options.js';
 import { OptionsFactory } from '../../src/helpers/options-factory.js';
 import SchemaOptions from '../../src/helpers/schema-options.js';
 import { UnmaskOptions } from '../../src/helpers/unmask-options.js';
@@ -8,36 +8,22 @@ import { XPathOptions } from '../../src/helpers/xpath-options.js';
 import Utils from '../../src/helpers/utils.js';
 import { DeltaOptions } from '../../src/helpers/delta-options.js';
 import Setup from './setup.js';
+import { TestOptions } from './test-options.js';
 
-export class TestOptions extends OptionsBase {
-  private static CURRENT_VERSION = 2.0;
-  public version = 1.0;
-
-  public get isCurrentVersion(): boolean {
-    return TestOptions.CURRENT_VERSION === this.version;
-  }
-
-  public loadDefaults(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  protected setCurrentVersion(): void {
-    super.setCurrentVersion();
-    this.version = TestOptions.CURRENT_VERSION;
-  }
-}
-
-const optionsPath = Setup.getTmpPath('options-test-options.json');
-beforeEach('Cleanup', async () => {
-  await Utils.deleteFile(optionsPath);
-});
+const optionsPath = Setup.suiteTmp('options', 'options.json');
 describe('Options Tests', () => {
+  beforeEach('Cleanup', async () => {
+    await Setup.makeSuiteTmp('options');
+  });
+  after(async () => {
+    await Setup.removeSuiteTmp('options');
+  });
   describe('Version Tests', () => {
     it('Checks for old versions', () => {
       const options = new TestOptions();
       options.version = 1.0;
 
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(TestOptions);
       expect(options.isCurrentVersion).to.be.false;
     });
     it('Can set new version correctly', async () => {
@@ -49,7 +35,7 @@ describe('Options Tests', () => {
 
       options = (await OptionsFactory.get(TestOptions, optionsPath))!;
       // It contains default data
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(TestOptions);
       expect(options.isCurrentVersion).to.be.true;
     });
     it('Can automatically update version', async () => {
@@ -63,7 +49,7 @@ describe('Options Tests', () => {
 
       options = (await OptionsFactory.get(TestOptions, optionsPath))!;
       // It contains default data
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(TestOptions);
       expect(options.isCurrentVersion).to.be.true;
     });
     it('Can NOT automatically update version', async () => {
@@ -78,12 +64,25 @@ describe('Options Tests', () => {
       optionsSettings.ignoreVersion = true;
       options = (await OptionsFactory.get(TestOptions, optionsPath, optionsSettings))!;
       // It contains default data
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(TestOptions);
       expect(options.isCurrentVersion).to.be.false;
     });
     it('Can getSettings', async () => {
       const options = new TestOptions();
       expect(options.settings.ignoreVersion).to.be.false;
+    });
+  });
+  describe('Create when missing', () => {
+    it('Creates the file by default (documented for options flags)', async () => {
+      await OptionsFactory.get(TestOptions, optionsPath);
+      expect(await Utils.pathExists(optionsPath)).is.true;
+    });
+    it('Lets loaded values win over the constructor/default values', async () => {
+      await Utils.writeFile(optionsPath, JSON.stringify({ version: 7 }));
+      const options = new TestOptions();
+      options.settings = Object.assign(new OptionsSettings(), { ignoreVersion: true });
+      await options.load(optionsPath);
+      expect(options.version).to.equal(7);
     });
   });
   describe('SchemaOptions Tests', () => {
@@ -94,7 +93,7 @@ describe('Options Tests', () => {
       expect(await Utils.pathExists(optionsPath)).is.true;
 
       // It contains default data
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(SchemaOptions);
       expect(options!.outputDefMap).to.be.instanceOf(Map);
       expect(options!.outputDefMap.size).to.not.equal(0);
     });
@@ -107,14 +106,14 @@ describe('Options Tests', () => {
       expect(await Utils.pathExists(optionsPath)).is.true;
 
       // It contains default data
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(XPathOptions);
       expect(options!.rules).to.be.instanceOf(Map);
       expect(options!.rules.size).to.not.equal(0);
 
       options = new XPathOptions();
       await options.load(optionsPath);
 
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(XPathOptions);
       expect(options.rules).to.be.instanceOf(Map);
       expect(options.rules.size).to.not.equal(0);
     });
@@ -122,25 +121,26 @@ describe('Options Tests', () => {
   describe('UnmaskOptions Tests', () => {
     it('Creates New Object & File', async () => {
       const options: UnmaskOptions = (await OptionsFactory.get(UnmaskOptions, optionsPath))!;
-      expect(options.userQuery).to.not.be.undefined;
+      expect(options.userQuery).to.be.a('string');
       expect(options.userQuery.length).to.not.equal(0);
 
       // It writes the file
       expect(await Utils.pathExists(optionsPath)).is.true;
 
       // It contains default data
-      expect(options).to.not.be.null;
+      expect(options).to.be.instanceOf(UnmaskOptions);
       expect(options.sandboxes).to.be.instanceOf(Map);
       expect(options.sandboxes.size).to.not.equal(0);
       for (const [org, users] of options.sandboxes) {
-        expect(org).to.not.be.null;
+        expect(org).to.be.a('string').that.is.not.empty;
         expect(users).to.be.instanceOf(Array);
       }
     });
     it('Can handle null file', async () => {
       const options = new TestOptions();
       await options.load(null as unknown as string | undefined);
-      expect(await options.load(null as unknown as string | undefined)).to.not.be.null;
+      expect(await options.load(null as unknown as string | undefined)).to.be.undefined;
+      expect(await Utils.pathExists(optionsPath)).to.be.false;
     });
     it('Can handle null file', async () => {
       const options = await OptionsFactory.get(UnmaskOptions, optionsPath);
@@ -153,7 +153,7 @@ describe('Options Tests', () => {
     });
     it('Updates File', async () => {
       const options = await OptionsFactory.get(UnmaskOptions, optionsPath);
-      expect(options!.userQuery).to.not.be.undefined;
+      expect(options!.userQuery).to.be.a('string');
       expect(options!.userQuery.length).to.not.equal(0);
 
       // It writes the file
@@ -173,8 +173,8 @@ describe('Options Tests', () => {
       await options.loadDefaults();
 
       // It contains default data
-      expect(options).to.not.be.null;
-      expect(options.deltaFilePath).to.not.be.null;
+      expect(options).to.be.instanceOf(DeltaOptions);
+      expect(options.deltaFilePath).to.equal('');
 
       const defaultPath = path.sep === '\\' ? '/' : '\\\\';
       options.deltaFilePath = defaultPath;

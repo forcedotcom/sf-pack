@@ -34,8 +34,6 @@ export class Sobject {
 }
 
 export class ProfileDownload {
-  private static org: Org;
-
   public profileFilePath: Map<string, string> = new Map<string, string>();
 
   public constructor(
@@ -43,9 +41,7 @@ export class ProfileDownload {
     public profileList: string[],
     public profileIDMap: Map<string, string>,
     public rootDir: string
-  ) {
-    ProfileDownload.org = org;
-  }
+  ) {}
 
   public static processMissingObjectPermissions(
     objectData: ObjPermissionStructure[],
@@ -175,26 +171,36 @@ export class ProfileDownload {
   }
 
   public async downloadPermissions(): Promise<Map<string, string>> {
-    if (!(await Utils.pathExists(path.join(this.rootDir, Utils.tempFilesPath)))) {
-      await Utils.mkDirPath(path.join(this.rootDir, Utils.tempFilesPath));
+    const tempPath = path.join(this.rootDir, Utils.tempFilesPath);
+    if (!(await Utils.pathExists(tempPath))) {
+      await Utils.mkDirPath(tempPath);
     }
 
-    const resultsArray: Array<Promise<any>> = [];
+    let succeeded = false;
+    try {
+      const resultsArray: Array<Promise<any>> = [];
 
-    for (const profileName of this.profileList) {
-      resultsArray.push(this.getProfileMetaData(profileName));
+      for (const profileName of this.profileList) {
+        resultsArray.push(this.getProfileMetaData(profileName));
+      }
+
+      await Promise.all(resultsArray);
+      succeeded = true;
+      return this.profileFilePath;
+    } finally {
+      // On success the caller reads the downloaded files and owns the cleanup. On failure nothing will, so remove them here.
+      if (!succeeded) {
+        this.profileFilePath.clear();
+        await Utils.deleteDirectory(tempPath);
+      }
     }
-
-    await Promise.all(resultsArray);
-
-    return this.profileFilePath;
   }
 
   public async retrieveProfileMetaData(profileName: string): Promise<any> {
     if (!profileName) {
       return null;
     }
-    const data = await ProfileDownload.org.getConnection().metadata.read('Profile', profileName);
+    const data = await this.org.getConnection().metadata.read('Profile', profileName);
     return Array.isArray(data) ? data[0] : data;
   }
 
@@ -203,7 +209,6 @@ export class ProfileDownload {
       return;
     }
 
-    // ProfileDownload.org.log(`Downloading '${profileName}' Profile ...`);
     const profileJson = await this.retrieveProfileMetaData(profileName);
     if (!profileJson) {
       return;
@@ -229,12 +234,11 @@ export class ProfileDownload {
         'SobjectType ' +
         'FROM ObjectPermissions ' +
         'WHERE Parent.ProfileId=' +
-        "'" +
-        this.profileIDMap.get(profileName) +
-        "' " +
+        SfQuery.quote(this.profileIDMap.get(profileName) as string) +
+        ' ' +
         'ORDER BY SObjectType ASC';
 
-      const objData = await SfQuery.queryOrg(ProfileDownload.org, objectPermQuery);
+      const objData = await SfQuery.queryOrg(this.org, objectPermQuery);
 
       const processObjData = ProfileDownload.processMissingObjectPermissions(
         objData as ObjPermissionStructure[],
@@ -243,7 +247,7 @@ export class ProfileDownload {
       if (processObjData.size !== 0) {
         const sobjects = [];
         for (const obj of processObjData.keys()) {
-          sobjects.push(`'${obj}'`);
+          sobjects.push(SfQuery.quote(obj));
         }
 
         const fieldPermQuery =
@@ -255,11 +259,9 @@ export class ProfileDownload {
           'FROM FieldPermissions ' +
           `WHERE SobjectType IN (${sobjects.join(',')})` +
           ' AND Parent.ProfileId=' +
-          "'" +
-          this.profileIDMap.get(profileName) +
-          "'";
+          SfQuery.quote(this.profileIDMap.get(profileName) as string);
 
-        const fieldMissingData = await SfQuery.queryOrg(ProfileDownload.org, fieldPermQuery);
+        const fieldMissingData = await SfQuery.queryOrg(this.org, fieldPermQuery);
 
         const processFieldData = ProfileDownload.processMissingFieldPermissions(
           fieldMissingData as FieldPermissionStructure[]
@@ -269,6 +271,7 @@ export class ProfileDownload {
         if (profileJson.fieldLevelSecurities && profileJson.fieldLevelSecurities.length > 0) {
           profileJson.fieldLevelSecurities.push(...processFieldData);
         } else {
+          profileJson.fieldPermissions = profileJson.fieldPermissions ?? [];
           profileJson.fieldPermissions.push(...processFieldData);
         }
       }

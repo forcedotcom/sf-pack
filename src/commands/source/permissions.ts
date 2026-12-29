@@ -55,13 +55,9 @@ export default class Permissions extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected defaultReportHeaderName = '_HEADERS_';
-
   protected objectMetadata!: Map<string, ObjectDetail>;
   protected fieldMetadata!: Map<string, FieldDetail>;
   protected permissions!: Map<string, PermissionSet>;
-  protected reportHeaders!: string[];
-
   protected static getPermissionKey(permSet: PermissionSet): string {
     return `${permSet.isProfile ? 'Profile' : 'PermissionSet'}:${permSet.name}`;
   }
@@ -228,13 +224,6 @@ export default class Permissions extends CommandBase {
     }
 
     return workbookSheet;
-  }
-
-  protected getObjectDetails(name: string): ObjectDetail {
-    return this.objectMetadata.get(name) || new ObjectDetail();
-  }
-  protected getFieldDetails(name: string): FieldDetail {
-    return this.fieldMetadata.get(name) || new FieldDetail();
   }
 
   protected processObjectMeta(filePath: string, json: any): void {

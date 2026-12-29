@@ -6,14 +6,19 @@ import xmlMerge from '../../src/helpers/xml-merge.js';
 import Setup from './setup.js';
 import { MockTestContext } from './mock-org.js';
 
-describe('Xml-Merge Tests', () => {
+describe('Xml-Merge Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('xml-merge-legacy');
+    await Setup.removeSuiteTmp('xml-merge');
+  });
+
   const testPath = path.join(Setup.testFilesPath, 'merge');
   let workDir: string;
   let source: string;
   let destination: string;
 
   beforeEach(async () => {
-    workDir = Setup.getTmpPath(`xml-merge-legacy-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+    workDir = Setup.suiteTmp('xml-merge-legacy');
     await Utils.mkDirPath(workDir);
     source = path.join(workDir, 'package-a.xml');
     destination = path.join(workDir, 'package-b.xml');
@@ -34,9 +39,9 @@ describe('Xml-Merge Tests', () => {
       };
       const parsed = await Utils.readObjectFromXmlFile(destination);
       const merged = xmlMerge.mergeObjects(testSource, parsed);
-      expect(merged).not.null;
-      expect(merged.destination.Package).not.null;
-      expect(merged.destination.Package.types).not.null;
+      expect(merged).to.be.an('object');
+      expect(merged.destination.Package).to.be.an('object');
+      expect(merged.destination.Package.types).to.be.an('array');
       expect(merged.destination.Package.types.length).equals(parsed.Package.types.length);
     });
     it('Merges Packages', async () => {
@@ -45,39 +50,39 @@ describe('Xml-Merge Tests', () => {
       expect(await Utils.pathExists(destination)).to.be.true;
 
       const merged = await Utils.readObjectFromXmlFile(destination);
-      expect(merged).not.null;
-      expect(merged.Package).not.null;
-      expect(merged.Package.types).not.null;
+      expect(merged).to.be.an('object');
+      expect(merged.Package).to.be.an('object');
+      expect(merged.Package.types).to.be.an('array');
       expect(merged.Package.types.length).equals(5);
 
       // ApexClass
       let packType = xmlMerge.getType(merged.Package, 'ApexClass');
-      expect(packType).not.null;
-      expect(packType.members).not.null;
+      expect(packType).to.be.an('object');
+      expect(packType.members).to.be.an('array');
       expect(packType.members.length).equals(6);
 
       // Report
       packType = xmlMerge.getType(merged.Package, 'Report');
-      expect(packType).not.null;
-      expect(packType.members).not.null;
+      expect(packType).to.be.an('object');
+      expect(packType.members).to.be.an('array');
       expect(packType.members.length).equals(10);
 
       // CustomObject
       packType = xmlMerge.getType(merged.Package, 'CustomObject');
-      expect(packType).not.null;
-      expect(packType.members).not.null;
+      expect(packType).to.be.an('object');
+      expect(packType.members).to.be.an('array');
       expect(packType.members.length).equals(3);
 
       // CustomApplication
       packType = xmlMerge.getType(merged.Package, 'CustomApplication');
-      expect(packType).not.null;
-      expect(packType.members).not.null;
+      expect(packType).to.be.an('object');
+      expect(packType.members).to.be.an('array');
       expect(packType.members.length).equals(3);
 
       // Tabs
       packType = xmlMerge.getType(merged.Package, 'Tabs');
-      expect(packType).not.null;
-      expect(packType.members).not.null;
+      expect(packType).to.be.an('object');
+      expect(packType.members).to.be.an('array');
       expect(packType.members.length).equals(3);
     });
   });
@@ -90,9 +95,9 @@ describe('Xml-Merge Tests', () => {
       };
       const parsed = await Utils.readObjectFromXmlFile(destination);
       const merged = xmlMerge.mergeObjects(testSource, parsed, true);
-      expect(merged).not.null;
-      expect(merged.destination.Package).not.null;
-      expect(merged.destination.Package.types).not.null;
+      expect(merged).to.be.an('object');
+      expect(merged.destination.Package).to.be.an('object');
+      expect(merged.destination.Package.types).to.be.an('array');
       expect(merged.destination.Package.types.length).equals(parsed.Package.types.length);
     });
     it('Diffs Packages w/Log', async () => {
@@ -144,7 +149,7 @@ describe('Xml-Merge Tests', () => {
     let log: string;
 
     beforeEach(async () => {
-      dir = Setup.getTmpPath(`xml-merge-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+      dir = Setup.suiteTmp('xml-merge');
       await Utils.mkDirPath(dir);
       a = path.join(dir, 'a.xml');
       b = path.join(dir, 'b.xml');
@@ -209,15 +214,37 @@ describe('Xml-Merge Tests', () => {
       expect(await Utils.readFile(a)).to.equal(before);
     });
 
+    it('logs the error message and rethrows when the merge fails', async () => {
+      await Utils.writeFile(b, '<<< not xml');
+      const ux = { log: $$.SANDBOX.stub() };
+      let error: Error | undefined;
+      try {
+        await xmlMerge.mergeXmlFiles(a, b, false, ux as unknown as Ux, log);
+      } catch (err) {
+        error = err as Error;
+      }
+      expect(error).to.be.instanceOf(Error);
+      const firstLine = error!.message.split('\n')[0];
+      const lines = await logLines();
+      expect(lines.join('\n')).to.contain(firstLine);
+      expect(lines).to.not.include('{}');
+      expect(ux.log.lastCall.args[0]).to.contain(firstLine);
+    });
+
     it('logs the files written by a compare', async () => {
       await xmlMerge.mergeXmlFiles(a, b, true, null as unknown as Ux | undefined, log);
       expect((await logLines()).pop()).to.equal(`Packages written: ${a} & ${b}`);
     });
 
-    it('logs (rather than throws) errors', async () => {
+    it('logs the error and rethrows it', async () => {
       await Utils.writeFile(a, '<Package><types><unclosed></Package>');
-      const result = await xmlMerge.mergeXmlFiles(a, b, false, null as unknown as Ux | undefined, log);
-      expect(result).to.be.undefined;
+      let error: Error | undefined;
+      try {
+        await xmlMerge.mergeXmlFiles(a, b, false, null as unknown as Ux | undefined, log);
+      } catch (err) {
+        error = err as Error;
+      }
+      expect(error).to.be.instanceOf(Error);
       expect((await logLines()).length).to.be.greaterThan(0);
     });
 

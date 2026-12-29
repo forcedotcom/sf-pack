@@ -3,7 +3,7 @@ import { SfUI } from '../../src/helpers/sf-ui.js';
 
 describe('SfUI Tests', () => {
   it('Is Not Null', () => {
-    expect(SfUI.writeMessageCallback).to.not.be.null;
+    expect(SfUI.writeMessageCallback).to.be.a('function');
   });
 
   it('Can handle null', () => {

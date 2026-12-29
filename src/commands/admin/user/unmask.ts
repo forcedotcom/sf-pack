@@ -1,4 +1,5 @@
 import { Flags } from '@salesforce/sf-plugins-core';
+import { StateAggregator } from '@salesforce/core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
 import { OptionsFactory } from '../../../helpers/options-factory.js';
@@ -49,8 +50,17 @@ export default class Unmask extends CommandBase {
         this.raiseError(`Unable to read user file: ${flags.userFile}.`);
       }
       options = loadedOptions;
+      // Sandbox keys may be the username or any alias of the org (orgAlias is actually the username)
+      const username = this.orgAlias as string;
+      const orgNames = new Set<string>([username?.toUpperCase()]);
+      if (username) {
+        const aliases = (await StateAggregator.getInstance()).aliases.getAll(username);
+        for (const alias of aliases ?? []) {
+          orgNames.add(alias.toUpperCase());
+        }
+      }
       for (const [org, orgUsers] of options.sandboxes) {
-        if (this.orgAlias?.toUpperCase() === org.toUpperCase()) {
+        if (orgNames.has(org.toUpperCase())) {
           usernames = (orgUsers ?? []).map((u: string) => u.trim()).filter((u: string) => u.length > 0);
           break;
         }

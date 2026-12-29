@@ -28,7 +28,7 @@ describe('profile-download NUTs', () => {
       const orgProfiles = await ProfileDownload.checkOrgProfiles(org);
       const downloader = new ProfileDownload(org, ['Admin'], orgProfiles, tempPath);
       const permissions = await downloader.downloadPermissions();
-      expect(permissions).to.not.be.null;
+      expect(permissions).to.exist;
       expect(permissions.size).to.be.greaterThan(0);
     } finally {
       await Utils.deleteDirectory(tempPath);

@@ -18,10 +18,10 @@ SF CLI Extensions from Salesforce Customer Success Group (CSG)
 
 We recommend using the Visual Studio Code (VS Code) IDE for your plugin development. Included in the `.vscode` directory of this plugin is a `launch.json` config file, which allows you to attach a debugger to the node process when running your commands.
 
-To debug the `sf package build ` command:
+To debug the `sf source profile` command:
 
 ```sh-session
-$ NODE_OPTIONS=--inspect-brk bin/run.cmd package build -u ORG_ALIAS
+$ NODE_OPTIONS=--inspect-brk bin/run.cmd source profile -u ORG_ALIAS
 ```
 
 Some common debug commands:
@@ -358,7 +358,7 @@ USAGE
 FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
-      --options=<value>     A file containing the package build options. Specifying this option will create the file if
+      --options=<value>     A file containing the EventLog options. Specifying this option will create the file if
                             it doesn't exist already.
 
 GLOBAL FLAGS
@@ -539,7 +539,7 @@ _See code: [src/commands/api/query.ts](https://github.com/forcedotcom/sf-pack/bl
 
 ## `sf package build`
 
-This command is OBE. Use the 'sf project generate manifest' command instead
+DEPRECATED: This command does nothing and will be removed in a future release. Use the 'sf project generate manifest' command instead.
 
 ```
 USAGE
@@ -555,10 +555,10 @@ GLOBAL FLAGS
 
 DESCRIPTION
 
-  This command is OBE. Use the 'sf project generate manifest' command instead
+  DEPRECATED: This command does nothing and will be removed in a future release. Use the 'sf project generate manifest' command instead.
 
 EXAMPLES
-  This command is OBE. Use the 'sf project generate manifest' command instead
+  DEPRECATED: This command does nothing and will be removed in a future release. Use the 'sf project generate manifest' command instead.
 ```
 
 _See code: [src/commands/package/build.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/package/build.ts)_
@@ -918,8 +918,6 @@ EXAMPLES
   $ sf source profile -u myOrgAlias
       Compares the profile metadata files in **/profiles/*.profile-meta.xml,**/permissionsets/*.permissionset-meta.xml to the specified Org to determine deployment compatibility.
 
-  $ sf source profile -m true -u myOrgAlias
-      Compares the profile metadata files in **/profiles/*.profile-meta.xml,**/permissionsets/*.permissionset-meta.xml to the specified Org to and updates the metadata files to ensure deployment compatibility.
 ```
 
 _See code: [src/commands/source/profile.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/source/profile.ts)_

@@ -40,6 +40,7 @@ export default class Scaffold extends CommandBase {
 
   private static MAX_CLASS_NAME_LENGTH = 40;
   private schemas = new Map<string, DescribeSObjectResult>();
+  private schemaCache = new Map<string, DescribeSObjectResult>();
 
   
   public static generateObjectApex(
@@ -101,7 +102,7 @@ export default class Scaffold extends CommandBase {
       case 'datetime':
         return 'Datetime.now()';
       case 'time':
-        return 'Datetime.getTime()';
+        return 'Time.newInstance(0, 0, 0, 0)';
       
       default:
         return value;
@@ -201,7 +202,9 @@ export default class Scaffold extends CommandBase {
   }
   
   private async getSchema(sObjectType: string): Promise<DescribeSObjectResult> {
-    let schema: DescribeSObjectResult | null | undefined = this.schemas.get(sObjectType);
+    // Cache by the requested name (the schemas map is keyed by the short name used for the class name)
+    const cacheKey = sObjectType.toLowerCase();
+    let schema: DescribeSObjectResult | null | undefined = this.schemaCache.get(cacheKey);
     if (!schema) {
       schema = await SfTasks.describeObject(this.requiredOrg, sObjectType);
       if (!schema) {
@@ -210,6 +213,7 @@ export default class Scaffold extends CommandBase {
       if (!schema.fields) {
         this.raiseError('The returned schema does not contain a fields member.');
       }
+      this.schemaCache.set(cacheKey, schema);
       this.schemas.set(schema.name.split('__')[0], schema);
     }
     return schema;

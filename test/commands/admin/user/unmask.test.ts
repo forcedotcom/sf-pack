@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
+import { StateAggregator } from '@salesforce/core';
 import Unmask from '../../../../src/commands/admin/user/unmask.js';
 import Utils, { RestAction } from '../../../../src/helpers/utils.js';
 import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
@@ -8,15 +9,19 @@ import { runCommand } from '../../../helpers/command-test.js';
 import Setup from '../../../helpers/setup.js';
 
 describe('admin user unmask command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('admin-user-unmask');
+  });
+
   const $$ = new MockTestContext();
-  const optionsFile = Setup.getTmpPath('unmask-options.json');
+  const optionsFile = Setup.suiteTmp('admin-user-unmask', 'options.json');
   let mockOrg: MockOrg;
 
   const user = (id: string, username: string, email: string): any => ({ Id: id, Username: username, Email: email });
   const patchCalls = () => mockOrg.restCalls.filter((c) => c.action === RestAction.PATCH);
 
   beforeEach(async () => {
-    await Utils.mkDirPath(Setup.tmpPath);
+    await Utils.mkDirPath(Setup.suiteTmp('admin-user-unmask'));
     mockOrg = new MockOrg($$);
     await mockOrg.init();
   });
@@ -119,6 +124,30 @@ describe('admin user unmask command Tests', () => {
     expect(logs).to.include('x@test.org x@example.com.invalid => x@example.com');
     expect(logs).to.include('NOT Found:');
     expect(logs).to.include('\ty@test.org');
+  });
+
+  it('matches the -f sandbox key against an alias of the org username', async () => {
+    const stateAggregator = await StateAggregator.getInstance();
+    const realGetAll = stateAggregator.aliases.getAll.bind(stateAggregator.aliases);
+    $$.SANDBOX.stub(stateAggregator.aliases, 'getAll').callsFake(((username?: string) =>
+      username === mockOrg.testData.username ? ['MySandbox'] : realGetAll(username as string)) as unknown as typeof stateAggregator.aliases.getAll);
+    await fs.writeFile(
+      optionsFile,
+      JSON.stringify({
+        userQuery: 'SELECT Id, Username, Email FROM User',
+        sandboxes: [
+          ['OTHER', ['other@test.org']],
+          ['mysandbox', ['x@test.org']],
+        ],
+      })
+    );
+    mockOrg.onQuery(/FROM User/, [user('005X', 'x@test.org', 'x@example.com')]);
+
+    const { exitCode, warnings } = await runCommand(Unmask, ['-f', optionsFile], $$, mockOrg);
+    expect(warnings).to.deep.equal([]);
+
+    expect(exitCode).to.equal(0);
+    expect(mockOrg.soql).to.deep.equal(["SELECT Id, Username, Email FROM User WHERE Username IN ('x@test.org')"]);
   });
 
   it('errors when the options file has no users for the org', async () => {

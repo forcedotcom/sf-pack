@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { expect } from 'chai';
 import { readFile, utils } from 'xlsx';
 import Usage from '../../../src/commands/schema/usage.js';
@@ -7,9 +8,13 @@ import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 import Setup from '../../helpers/setup.js';
 
-describe('schema usage command Tests', () => {
+describe('schema usage command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('schema-usage');
+  });
+
   const $$ = new MockTestContext();
-  const reportPath = Setup.getTmpPath('schema-usage-report.xlsx');
+  const reportPath = Setup.suiteTmp('schema-usage', 'report.xlsx');
   let mockOrg: MockOrg;
 
   const readSheets = (): Record<string, string[][]> => {
@@ -22,7 +27,7 @@ describe('schema usage command Tests', () => {
   };
 
   beforeEach(async () => {
-    await Utils.mkDirPath(Setup.tmpPath);
+    await Utils.mkDirPath(Setup.suiteTmp('schema-usage'));
     mockOrg = new MockOrg($$);
     await mockOrg.init();
   });
@@ -74,7 +79,7 @@ describe('schema usage command Tests', () => {
 
     expect(warnings).to.deep.equal([]);
     expect(exitCode).to.equal(0);
-    expect(logs.some((l) => l.startsWith('Writing CustomField usage report: ') && l.endsWith('schema-usage-report.xlsx'))).to
+    expect(logs.some((l) => l.startsWith('Writing CustomField usage report: ') && l.endsWith(path.resolve(reportPath)))).to
       .be.true;
     expect(mockOrg.soql[0]).to.equal("SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName IN ('Widget')");
     const dependencyQueries = mockOrg.soql.filter((q) => q.includes('MetadataComponentDependency'));
@@ -128,7 +133,7 @@ describe('schema usage command Tests', () => {
 
     const { logs, warnings, exitCode } = await runCommand(
       Usage,
-      ['-m', 'Lead', '-r', Setup.getTmpPath('no-such-dir/sub/report.xlsx')],
+      ['-m', 'Lead', '-r', Setup.suiteTmp('schema-usage', 'no-such-dir', 'sub', 'report.xlsx')],
       $$,
       mockOrg
     );

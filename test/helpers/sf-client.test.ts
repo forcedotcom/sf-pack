@@ -85,18 +85,11 @@ describe('Sf Client Tests', () => {
     org = await mockOrg.init();
     sfClient = new SfClient(org);
   });
-
   describe('Rest Client Tests', () => {
     describe('do Tests', () => {
       it('Can Handle Nulls', async () => {
         const err = await getError(() => Promise.resolve(new SfClient(null as unknown as Org)));
         expect(err.message).to.equal('org is required');
-      });
-      it('Can set API Version', async () => {
-        sfClient.setApiVersion(55.5);
-        expect(await sfClient.getBaseUri()).to.equal(`${mockOrg.instanceUrl}/services/data/v55.5/`);
-        // No version lookup is needed once the version is set
-        expect(mockOrg.restCalls).to.have.length(0);
       });
       it('Can get base and sobject URIs', async () => {
         expect(await sfClient.getBaseUri()).to.equal(`${mockOrg.baseUrl}/`);
@@ -157,26 +150,6 @@ describe('Sf Client Tests', () => {
         expect(await sfClient.getMaxApiVersion()).to.equal('61.0');
         expect(await sfClient.getBaseUri()).to.equal(`${mockOrg.instanceUrl}/services/data/v61.0/`);
       });
-      it('Can GET Default Scehma Handle Nulls', async () => {
-        const err = await getError(() => sfClient.getMetadataSchema(null as unknown as string));
-        expect(err.message).to.equal('metadataType parameter is required.');
-        expect(mockOrg.restCalls).to.have.length(0);
-      });
-      it(`Can Get ${ApiTestKind.DEFAULT.toString()} Schema`, async () => {
-        const metaDataType = ApiTestKind.DEFAULT.toString();
-        mockOrg.onRest(RestAction.GET, /\/sobjects\/Account\/$/, {
-          objectDescribe: { name: 'Account', label: 'Account' },
-          recentItems: [],
-        });
-        const result = (await sfClient.getMetadataSchema(metaDataType)).getContent();
-        expect(result.objectDescribe.name).to.equal(metaDataType);
-
-        const calls = apiCalls();
-        expect(calls).to.have.length(1);
-        expect(calls[0].action).to.equal(RestAction.GET);
-        expect(calls[0].url).to.equal(`${mockOrg.baseUrl}/sobjects/Account/`);
-        expectAuth(calls[0].headers);
-      });
       it('Can GET Schemas honor the apiKind', async () => {
         const sobjects = [{ name: 'ApexClass' }, { name: 'ApexTrigger' }];
         mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/$/, { sobjects });
@@ -184,15 +157,6 @@ describe('Sf Client Tests', () => {
         expect(results.map((r) => r.name)).to.deep.equal(['ApexClass', 'ApexTrigger']);
         expect(apiCalls()).to.have.length(1);
         expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/tooling/sobjects/`);
-      });
-      it('Can GET Tooling Scehma', async () => {
-        const metaDataType = ApiTestKind.TOOLING.toString();
-        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexCodeCoverageAggregate\/$/, {
-          objectDescribe: { name: metaDataType },
-        });
-        const result = (await sfClient.getMetadataSchema(metaDataType, ApiKind.TOOLING)).getContent();
-        expect(result.objectDescribe.name).to.equal(metaDataType);
-        expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/tooling/sobjects/${metaDataType}/`);
       });
       it('Can getById Handle Nulls', async () => {
         let err = await getError(() => sfClient.getById(null as unknown as string, null as unknown as string));
@@ -208,21 +172,11 @@ describe('Sf Client Tests', () => {
         expect(err.message).to.equal('ids parameter is required.');
         expect(mockOrg.restCalls).to.have.length(0);
       });
-      it(`Can Handle 404 (${ApiTestKind.UNKNOWN.toString()} Schema)`, async () => {
-        mockOrg.onRest(RestAction.GET, /\/sobjects\/Bogus\/$/, 'Not Found', { code: 404 });
-        const err = await getError(() => sfClient.getMetadataSchema(ApiTestKind.UNKNOWN.toString()));
-        expect(err.message).to.contain(NOT_FOUND);
-      });
       it(`Can Handle 404 (${ApiTestKind.DEFAULT.toString()} Record)`, async () => {
         mockOrg.onRest(RestAction.GET, escapeRegex(`/sobjects/Account/${unknownId}/`), 'Not Found', { code: 404 });
         const err = await getError(() => sfClient.getById(ApiTestKind.DEFAULT.toString(), unknownId));
         expect(err.message).to.contain(NOT_FOUND);
         expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/sobjects/Account/${unknownId}/`);
-      });
-      it('Can Handle 404 (Tooling Schema)', async () => {
-        mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/Bogus\/$/, 'Not Found', { code: 404 });
-        const err = await getError(() => sfClient.getMetadataSchema(ApiTestKind.UNKNOWN.toString(), ApiKind.TOOLING));
-        expect(err.message).to.contain(NOT_FOUND);
       });
       it('Can Handle 404 (Tooling Record)', async () => {
         mockOrg.onRest(RestAction.GET, escapeRegex(`/tooling/sobjects/Account/${unknownId}/`), 'Not Found', {
@@ -298,36 +252,11 @@ describe('Sf Client Tests', () => {
         expect(results.map((r) => r.getContent().Id)).to.deep.equal(accountIds);
         expect(results.map((r) => r.getContent().Name)).to.deep.equal(['Acme', 'Globex', 'Initech']);
       });
-      it(`Can update ${ApiTestKind.DEFAULT.toString()} Instance`, async () => {
-        const metaDataType = ApiTestKind.DEFAULT.toString();
-        mockOrg.onRest(RestAction.PATCH, /\/sobjects\/Account\/\w+\/$/, undefined);
-        const desc = '2026-01-01T00:00:00.000Z';
-        for (const record of accounts) {
-          const result = (
-            await sfClient.updateByRecord(metaDataType, { Id: record.Id, Description: desc }, 'Id')
-          ).getContent();
-          expect(result).to.equal(record.Id);
-        }
-        const calls = apiCalls();
-        expect(calls).to.have.length(accounts.length);
-        calls.forEach((call, i) => {
-          expect(call.action).to.equal(RestAction.PATCH);
-          expect(call.url).to.equal(`${mockOrg.baseUrl}/sobjects/Account/${accountIds[i]}/`);
-          // The Id is removed from the payload
-          expect(call.data).to.deep.equal({ Description: desc });
-          expectAuth(call.headers);
-        });
-      });
-      it('Can Handle update errors', async () => {
-        mockOrg.onRest(
-          RestAction.PATCH,
-          /\/sobjects\/Account\//,
-          [{ message: 'Required fields are missing: [Name]', errorCode: 'REQUIRED_FIELD_MISSING' }],
-          { code: 400 }
-        );
-        const err = await getError(() => sfClient.updateByRecord('Account', { Id: accountIds[0], Name: null }, 'Id'));
-        expect(err.message).to.contain('(400)');
-        expect(err.message).to.contain('REQUIRED_FIELD_MISSING');
+      it('Does not send a body with GET', async () => {
+        mockOrg.onRest(RestAction.GET, /\/limits\/$/, { ok: true });
+        await sfClient.initialize();
+        await sfClient.doAction(RestAction.GET, `${mockOrg.baseUrl}/limits/`, { shouldNot: 'be sent' });
+        expect(apiCalls()[0].data).to.be.undefined;
       });
       it(`Can update ${ApiTestKind.DEFAULT.toString()} Instance via Composite`, async () => {
         const desc = '2026-01-01T00:00:00.000Z';
@@ -371,13 +300,6 @@ describe('Sf Client Tests', () => {
       it('Can doComposite handle nulls', async () => {
         const err = await getError(() => sfClient.doComposite(RestAction.PATCH, null));
         expect(err.message).to.equal('record parameter is required.');
-      });
-      it('Can updateByRecord handle nulls', async () => {
-        let err = await getError(() => sfClient.updateByRecord(null as unknown as string, null));
-        expect(err.message).to.equal('metadataType parameter is required.');
-        err = await getError(() => sfClient.updateByRecord(ApiTestKind.DEFAULT.toString(), null));
-        expect(err.message).to.equal('record parameter is required.');
-        expect(mockOrg.restCalls).to.have.length(0);
       });
       it('Can getByRecords handle nulls', async () => {
         let err = await getError(() => drain(sfClient.getByRecords(null as unknown as string, null as unknown as any[])));
@@ -533,8 +455,8 @@ describe('Sf Client Tests', () => {
         expect(ApiKind.BULK_INGEST).to.equal('jobs/ingest/');
       });
       it('Can postObjectMultipart handle an undefined result', async () => {
-        sfClient.setApiVersion(60);
-        await sfClient.initialize();
+        // Resolve (and cache) the API version before the transport is stubbed
+        await sfClient.getBaseUri();
         $$.SANDBOX.stub(Utils, 'getRestResult').resolves(undefined);
         const result = await sfClient.postObjectMultipart(
           'ContentVersion',
@@ -650,9 +572,8 @@ describe('Sf Client Tests', () => {
         let page = await sfClient.query('SELECT Id FROM Account');
         all.push(...(page.body.records as unknown[]));
         expect(page.body.done).to.be.false;
-        const instanceUrl = await sfClient.getInstanceUrl(false);
         while (!page.body.done) {
-          page = await sfClient.doAction(RestAction.GET, `${instanceUrl}${page.body.nextRecordsUrl as string}`);
+          page = await sfClient.doAction(RestAction.GET, `${mockOrg.instanceUrl}${page.body.nextRecordsUrl as string}`);
           all.push(...(page.body.records as unknown[]));
         }
         expect(all.map((r) => (r as { Id: string }).Id)).to.deep.equal(accountIds);
@@ -672,10 +593,6 @@ describe('Sf Client Tests', () => {
         expect(result.isError).to.be.true;
         expect(result.code).to.equal(400);
         expect(result.body).to.contain('INVALID_TYPE');
-      });
-      it('Can getInstanceUrl', async () => {
-        expect(await sfClient.getInstanceUrl(false)).to.equal(mockOrg.instanceUrl);
-        expect(await sfClient.getInstanceUrl(true)).to.equal(mockOrg.instanceUrl);
       });
     });
   });

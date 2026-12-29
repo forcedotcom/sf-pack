@@ -43,11 +43,25 @@ export default class Setup {
     return org;
   }
 
-  public static async *createTestFiles(folder = Setup.sourceRoot, count = 5): AsyncGenerator<string, void, void> {
+  /**
+   * Creates the nested test file tree (plus the md5/git delta listings of it).
+   *
+   * @param root the folder holding the md5/git listings, the default source folder and the destination folder (defaults to the shared test/tmp - suites should pass their own Setup.suiteTmp())
+   */
+  public static async *createTestFiles(
+    folder = Setup.sourceRoot,
+    count = 5,
+    root = Setup.tmpPath
+  ): AsyncGenerator<string, void, void> {
+    const md5FilePath = path.join(root, path.basename(Setup.md5FilePath));
+    const gitFilePath = path.join(root, path.basename(Setup.gitFilePath));
+    const sourceRoot = path.join(root, path.basename(Setup.sourceRoot));
+    const destinationRoot = path.join(root, path.basename(Setup.destinationRoot));
+
     // clean up previous folder & files
     // These files are created at the testing root folder
-    await Utils.deleteFile(Setup.md5FilePath);
-    await Utils.deleteFile(Setup.gitFilePath);
+    await Utils.deleteFile(md5FilePath);
+    await Utils.deleteFile(gitFilePath);
 
     const exists = await Utils.pathExists(folder);
     if (exists) {
@@ -55,13 +69,13 @@ export default class Setup {
     }
     
     // Create tmp folder
-    await Utils.mkDirPath(Setup.tmpPath);
+    await Utils.mkDirPath(root);
 
     await Utils.mkDirPath(folder);
-    if (folder !== Setup.sourceRoot) {
-      await Utils.mkDirPath(Setup.sourceRoot);
+    if (folder !== sourceRoot) {
+      await Utils.mkDirPath(sourceRoot);
     }
-    await Utils.mkDirPath(Setup.destinationRoot);
+    await Utils.mkDirPath(destinationRoot);
 
     let deltaKind = 'A';
     let myPath = folder;
@@ -71,8 +85,8 @@ export default class Setup {
       for (let y = 0; y < count; y++) {
         filePath = path.join(myPath, `myfile.${y}.txt`);
         await fs.appendFile(filePath, `${y}${Constants.EOL}`);
-        await fs.appendFile(Setup.md5FilePath, `${filePath}=${y}${Constants.EOL}`);
-        await fs.appendFile(Setup.gitFilePath, `${deltaKind}\t${filePath}${Constants.EOL}`);
+        await fs.appendFile(md5FilePath, `${filePath}=${y}${Constants.EOL}`);
+        await fs.appendFile(gitFilePath, `${deltaKind}\t${filePath}${Constants.EOL}`);
         deltaKind = deltaKind === 'A' ? 'M' : 'A';
         yield filePath;
       }
@@ -93,12 +107,33 @@ export default class Setup {
     await fs.appendFile(filePath, `1${Constants.EOL}`);
     yield filePath;
 
-    await fs.appendFile(Setup.md5FilePath, `${filePath}=1${Constants.EOL}`);
-    await fs.appendFile(Setup.gitFilePath, `${deltaKind}\t${filePath}${Constants.EOL}`);
+    await fs.appendFile(md5FilePath, `${filePath}=1${Constants.EOL}`);
+    await fs.appendFile(gitFilePath, `${deltaKind}\t${filePath}${Constants.EOL}`);
   }
 
   public static getTmpPath(fileName: string) {
     return path.join(Setup.tmpPath, fileName);
+  }
+
+  /**
+   * The private temp folder of a test suite: test/tmp/<suiteName>[/<fileName>].
+   * Nothing is created - use makeSuiteTmp() for that.
+   */
+  public static suiteTmp(suiteName: string, ...fileName: string[]): string {
+    return path.join(Setup.tmpPath, suiteName, ...fileName);
+  }
+
+  /** Creates (empty) the private temp folder of a test suite and returns its path. */
+  public static async makeSuiteTmp(suiteName: string): Promise<string> {
+    const dir = Setup.suiteTmp(suiteName);
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.mkdir(dir, { recursive: true });
+    return dir;
+  }
+
+  /** Removes the private temp folder of a test suite. */
+  public static async removeSuiteTmp(suiteName: string): Promise<void> {
+    await fs.rm(Setup.suiteTmp(suiteName), { recursive: true, force: true });
   }
 
   public static async loadDescribeSObjectResult(jsonFilePath: string): Promise<DescribeSObjectResult> {

@@ -49,7 +49,7 @@ export default class Clear extends CommandBase {
 
     let whereClause = '';
     if (flags.classOrTriggerNames) {
-      const names = [...flags.classOrTriggerNames.split(',')].map((record) => `'${record}'`).join(',');
+      const names = [...flags.classOrTriggerNames.split(',')].map((record: string) => SfQuery.quote(record)).join(',');
       whereClause = ` WHERE ApexClassorTrigger.Name in (${names})`;
     }
 

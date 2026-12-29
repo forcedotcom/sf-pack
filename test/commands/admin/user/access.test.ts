@@ -8,78 +8,33 @@ import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
 import { runCommand } from '../../../helpers/command-test.js';
 import Setup from '../../../helpers/setup.js';
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const getSetupEntityAccessCallBack = async (id: string, label: string): Promise<any> => {
-  return Promise.resolve([
-    {
-      Id: '1',
-      SetupEntityId: id,
-      ParentId: 'PermissionSet1',
-    },
-    {
-      Id: '2',
-      SetupEntityId: id,
-      ParentId: 'PermissionSet2',
-    },
-    {
-      Id: '3',
-      SetupEntityId: id,
-      ParentId: 'PermissionSet3',
-    },
-  ]);
+const getSetupEntityAccessCallBack = async (items: Array<{ id: string; label: string }>): Promise<any> => {
+  const results: any[] = [];
+  for (const { id } of items) {
+    results.push(
+      { Id: '1', SetupEntityId: id, ParentId: 'PermissionSet1' },
+      { Id: '2', SetupEntityId: id, ParentId: 'PermissionSet2' },
+      { Id: '3', SetupEntityId: id, ParentId: 'PermissionSet3' }
+    );
+  }
+  return Promise.resolve(results);
 };
 
-const getPermissionSetAssignmentCallback = async (id: string, label: string): Promise<any[]> => {
-  return Promise.resolve([
-    {
-      Id: '1',
-      PermissionSetId: id,
-      PermissionSet: {
-        Label: label,
-        ProfileId: 'ProfileId1',
-        Profile: {
-          Name: 'Name1',
-        },
-      },
-      AssigneeId: 'AssigneeId1',
-      Assignee: {
-        Username: 'Username1',
-      },
-      ExpirationDate: 'ExpirationDate1',
-    },
-    {
-      Id: '2',
-      PermissionSetId: id,
-      PermissionSet: {
-        Label: label,
-        ProfileId: 'ProfileId2',
-        Profile: {
-          Name: 'Name2',
-        },
-      },
-      AssigneeId: 'AssigneeId2',
-      Assignee: {
-        Username: 'Username2',
-      },
-      ExpirationDate: 'ExpirationDate2',
-    },
-    {
-      Id: '3',
-      PermissionSetId: id,
-      PermissionSet: {
-        Label: label,
-        ProfileId: 'ProfileId3',
-        Profile: {
-          Name: 'Name3',
-        },
-      },
-      AssigneeId: 'AssigneeId3',
-      Assignee: {
-        Username: 'Username3',
-      },
-      ExpirationDate: 'ExpirationDate3',
-    },
-  ]);
+const getPermissionSetAssignmentCallback = async (items: Array<{ id: string; label: string }>): Promise<any[]> => {
+  const results: any[] = [];
+  for (const { id, label } of items) {
+    for (let i = 1; i <= 3; i++) {
+      results.push({
+        Id: String(i),
+        PermissionSetId: id,
+        PermissionSet: { Label: label, ProfileId: `ProfileId${i}`, Profile: { Name: `Name${i}` } },
+        AssigneeId: `AssigneeId${i}`,
+        Assignee: { Username: `Username${i}` },
+        ExpirationDate: `ExpirationDate${i}`,
+      });
+    }
+  }
+  return Promise.resolve(results);
 };
 
 describe('App Access Tests', () => {
@@ -114,7 +69,7 @@ describe('App Access Tests', () => {
       getSetupEntityAccessCallBack,
       getPermissionSetAssignmentCallback
     );
-    expect(results).not.null;
+    expect(results).to.be.instanceOf(Map);
     expect(results.size).to.not.equal(0);
     for (const appLabel of results.keys()) {
       const accesses = results.get(appLabel);
@@ -126,8 +81,11 @@ describe('App Access Tests', () => {
 });
 
 describe('admin user access command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('admin-user-access');
+  });
   const $$ = new MockTestContext();
-  const reportPath = Setup.getTmpPath('user-access-report.xlsx');
+  const reportPath = Setup.suiteTmp('admin-user-access', 'report.xlsx');
   let mockOrg: MockOrg;
 
   const assignment = (permSetId: string, label: string, userId: string, username: string, profile?: string): any => ({
@@ -149,20 +107,20 @@ describe('admin user access command Tests', () => {
         { Id: 'm1', ApplicationId: 'app1', Name: 'Sales', Label: 'Sales' },
         { Id: 'm2', ApplicationId: 'app2', Name: 'Service', Label: 'Service' },
       ])
-      .onQuery(/FROM SetupEntityAccess/, (soql) =>
-        soql.includes("'app1'")
-          ? [{ Id: 's1', SetupEntityId: 'app1', ParentId: 'ps1' }]
-          : [
+      .onQuery(/FROM SetupEntityAccess/, (soql) => [
+        ...(soql.includes("'app1'") ? [{ Id: 's1', SetupEntityId: 'app1', ParentId: 'ps1' }] : []),
+        ...(soql.includes("'app2'")
+          ? [
               { Id: 's2', SetupEntityId: 'app2', ParentId: 'ps1' },
               { Id: 's3', SetupEntityId: 'app2', ParentId: 'ps2' },
               { Id: 's4', SetupEntityId: 'app2', ParentId: 'unknown-ps' },
             ]
-      )
-      .onQuery(/FROM PermissionSetAssignment/, (soql) =>
-        soql.includes("'ps1'")
-          ? [assignment('ps1', 'Sales PS', 'u1', 'alice@test.org', 'Sales Profile')]
-          : [assignment('ps2', 'Service PS', 'u2', 'bob@test.org')]
-      );
+          : []),
+      ])
+      .onQuery(/FROM PermissionSetAssignment/, (soql) => [
+        ...(soql.includes("'ps1'") ? [assignment('ps1', 'Sales PS', 'u1', 'alice@test.org', 'Sales Profile')] : []),
+        ...(soql.includes("'ps2'") ? [assignment('ps2', 'Service PS', 'u2', 'bob@test.org')] : []),
+      ]);
   };
 
   const readSheets = (): Record<string, string[][]> => {
@@ -175,7 +133,7 @@ describe('admin user access command Tests', () => {
   };
 
   beforeEach(async () => {
-    await Utils.mkDirPath(Setup.tmpPath);
+    await Utils.mkDirPath(Setup.suiteTmp('admin-user-access'));
     mockOrg = new MockOrg($$);
     await mockOrg.init();
   });
@@ -197,10 +155,10 @@ describe('admin user access command Tests', () => {
     expect(logs).to.include('Getting permissions for App: Service<app2>');
     expect(logs).to.include('Getting Users for PermissionSet: Sales PS<ps1>');
     expect(logs).to.include('Getting Users for PermissionSet: Service PS<ps2>');
-    expect(logs.some((l) => l.startsWith('Writing Report: ') && l.endsWith('user-access-report.xlsx'))).to.be.true;
+    expect(logs.some((l) => l.startsWith('Writing Report: ') && l.endsWith(path.resolve(reportPath)))).to.be.true;
     expect(mockOrg.soql).to.include('SELECT Id, ApplicationId, Name, Label FROM AppMenuItem');
     // The assignments of a permission set are only retrieved once even if multiple apps use it
-    expect(mockOrg.soql.filter((q) => q.includes("PermissionSetId = 'ps1'"))).to.have.length(1);
+    expect(mockOrg.soql.filter((q) => q.includes("PermissionSetId IN ('ps1','ps2')"))).to.have.length(1);
 
     const sheets = readSheets();
     expect(Object.keys(sheets)).to.deep.equal(['Sales', 'Service']);
@@ -223,6 +181,40 @@ describe('admin user access command Tests', () => {
     ]);
     expect(sheets.Service).to.have.length(3);
     expect(sheets.Service.slice(1).map((r) => r[0])).to.deep.equal(['alice@test.org', 'bob@test.org']);
+  });
+
+  it('uses one query per kind instead of one per app / permission set', async () => {
+    mockStandardOrg();
+
+    const { exitCode } = await runCommand(Access, ['-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    // before: 1 + 1 + 1 per app (2) + 1 per permission set (2) = 6 queries
+    expect(mockOrg.soql.filter((q) => q.includes('FROM SetupEntityAccess'))).to.deep.equal([
+      "SELECT Id, SetupEntityId, ParentId FROM SetupEntityAccess WHERE SetupEntityType = 'TabSet' AND SetupEntityId IN ('app1','app2')",
+    ]);
+    expect(mockOrg.soql.filter((q) => q.includes('FROM PermissionSetAssignment'))).to.have.length(1);
+    expect(mockOrg.soql).to.have.length(4);
+  });
+
+  it('chunks the id lists of large orgs', async () => {
+    const apps = Array.from({ length: 450 }, (_, i) => ({ Id: `m${i}`, ApplicationId: `app${i}`, Name: `A${i}`, Label: `A${i}` }));
+    mockOrg
+      .onQuery(/FROM PermissionSet$/, [{ Id: 'ps1', Label: 'Sales PS' }])
+      .onQuery(/FROM AppMenuItem/, apps)
+      .onQuery(/FROM SetupEntityAccess/, (soql) =>
+        (soql.match(/'app\d+'/g) ?? []).map((a, i) => ({ Id: `s${i}`, SetupEntityId: a.replace(/'/g, ''), ParentId: 'ps1' }))
+      )
+      .onQuery(/FROM PermissionSetAssignment/, [assignment('ps1', 'Sales PS', 'u1', 'alice@test.org')]);
+
+    const { exitCode } = await runCommand(Access, ['-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    const accessQueries = mockOrg.soql.filter((q) => q.includes('FROM SetupEntityAccess'));
+    expect(accessQueries).to.have.length(3);
+    expect(accessQueries.every((q) => q.length < 10000)).to.be.true;
+    expect(mockOrg.soql.filter((q) => q.includes('FROM PermissionSetAssignment'))).to.have.length(1);
+    expect(Object.keys(readSheets())).to.have.length(450);
   });
 
   it('filters the apps by label with -l', async () => {
@@ -252,7 +244,7 @@ describe('admin user access command Tests', () => {
 
   it('logs the report and fails when the workbook cannot be written', async () => {
     mockStandardOrg();
-    const badPath = path.join(Setup.tmpPath, 'does-not-exist', 'sub', 'report.xlsx');
+    const badPath = Setup.suiteTmp('admin-user-access', 'does-not-exist', 'sub', 'report.xlsx');
 
     const { logs, warnings, exitCode } = await runCommand(Access, ['-r', badPath], $$, mockOrg);
 

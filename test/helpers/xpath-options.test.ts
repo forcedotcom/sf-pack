@@ -5,9 +5,13 @@ import { OptionsFactory } from '../../src/helpers/options-factory.js';
 import Utils from '../../src/helpers/utils.js';
 import Setup from './setup.js';
 
-const optionsPath = Setup.getTmpPath('xpath-options-gaps.json');
+const optionsPath = Setup.suiteTmp('xpath-options', 'options.json');
 
-describe('XPathOptions Tests', () => {
+describe('XPathOptions Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('xpath-options');
+  });
+
   afterEach(async () => {
     await Utils.deleteFile(optionsPath);
   });
@@ -49,7 +53,7 @@ describe('XPathOptions Tests', () => {
   });
 
   it('rejects an options file that is not valid JSON', async () => {
-    await fs.mkdir(Setup.tmpPath, { recursive: true });
+    await fs.mkdir(Setup.suiteTmp('xpath-options'), { recursive: true });
     await fs.writeFile(optionsPath, '{ nope');
     let message = '';
     try {

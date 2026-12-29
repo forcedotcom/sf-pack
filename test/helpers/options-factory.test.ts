@@ -2,18 +2,22 @@ import { expect } from 'chai';
 import { OptionsFactory } from '../../src/helpers/options-factory.js';
 import SchemaOptions from '../../src/helpers/schema-options.js';
 import Utils from '../../src/helpers/utils.js';
-import { TestOptions } from './options.test.js';
 import Setup from './setup.js';
+import { TestOptions } from './test-options.js';
 
-const optionsPath = Setup.getTmpPath('options-factory-options.json');
+const optionsPath = Setup.suiteTmp('options-factory', 'options.json');
 describe('OptionsFactory Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('options-factory');
+  });
+
   beforeEach('Cleanup', async () => {
     await Utils.deleteFile(optionsPath);
   });
   it('Can Handle Null', async () => {
     expect(await OptionsFactory.get(null as unknown as new () => SchemaOptions)).to.be.null;
-    expect(await OptionsFactory.get(SchemaOptions)).to.not.be.undefined;
-    expect(await OptionsFactory.get(SchemaOptions, null as unknown as string | undefined)).to.not.be.undefined;
+    expect(await OptionsFactory.get(SchemaOptions)).to.be.instanceOf(SchemaOptions);
+    expect(await OptionsFactory.get(SchemaOptions, null as unknown as string | undefined)).to.be.instanceOf(SchemaOptions);
   });
   it('Load method is invoked', async () => {
     const options = await OptionsFactory.get(SchemaOptions);
@@ -22,7 +26,7 @@ describe('OptionsFactory Tests', () => {
   });
   it('Creates Options File', async () => {
     const options = await OptionsFactory.get(SchemaOptions, optionsPath);
-    expect(options).to.not.be.undefined;
+    expect(options).to.be.instanceOf(SchemaOptions);
 
     const fileExists = await Utils.pathExists(optionsPath);
     expect(fileExists).to.be.true;
@@ -38,7 +42,7 @@ describe('OptionsFactory Tests', () => {
   it('Sets Options File', async () => {
     const options = new TestOptions();
     await OptionsFactory.set(options, optionsPath);
-    expect(options).to.not.be.undefined;
+    expect(options).to.be.instanceOf(TestOptions);
 
     const fileExists = await Utils.pathExists(optionsPath);
     expect(fileExists).to.be.true;

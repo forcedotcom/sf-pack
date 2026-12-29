@@ -54,7 +54,6 @@ export default class Template extends CommandBase {
     if (flags.metadata) {
       sortedTypeNames = new Set<string>((flags.metadata as string).split(','));
     }
-    // sortedTypeNames = new Set<string>(['Account', 'Case', 'Lead']);
 
     if(!sortedTypeNames?.size) {
       this.UX.log('Nothing to do - no Metadata Types specified (-m).');

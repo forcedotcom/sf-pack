@@ -20,7 +20,11 @@ const profileXml = (field: string): string => `<?xml version="1.0" encoding="UTF
     </fieldPermissions>
 </Profile>`;
 
-describe('source xpath Tests', () => {
+describe('source xpath Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('source-xpath');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
   let dir: string;
@@ -46,7 +50,7 @@ describe('source xpath Tests', () => {
   beforeEach(async () => {
     mockOrg = new MockOrg($$);
     await mockOrg.init();
-    dir = Setup.getTmpPath(`xpath-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+    dir = Setup.suiteTmp('source-xpath');
     await Utils.mkDirPath(dir);
     optionsPath = path.join(dir, 'options.json');
   });

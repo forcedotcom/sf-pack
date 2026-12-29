@@ -5,7 +5,6 @@ import Utils from '../../helpers/utils.js';
 import { SfPermission, PermissionSet, TabPermission } from '../../helpers/sf-permission.js';
 
 export default class Profile extends CommandBase {
-  public static defaultSourceFolder: string | null = null;
   public static defaultPermissionsGlobs = [
     '**/profiles/*.profile-meta.xml',
     '**/permissionsets/*.permissionset-meta.xml',
@@ -17,10 +16,6 @@ export default class Profile extends CommandBase {
     Compares the profile metadata files in ${Profile.defaultPermissionsGlobs.join(
       ','
     )} to the specified Org to determine deployment compatibility.`,
-    `$ sf source profile -m true -u myOrgAlias
-    Compares the profile metadata files in ${Profile.defaultPermissionsGlobs.join(
-      ','
-    )} to the specified Org to and updates the metadata files to ensure deployment compatibility.`,
   ];
 
   public static readonly flags = {
@@ -35,10 +30,12 @@ export default class Profile extends CommandBase {
       char: 'm',
       description: CommandBase.messages.getMessage('source.profile.modifyFlagDescription'),
       required: false,
+      deprecated: { message: 'This flag has no effect and will be removed in a future release.' },
     }),
     output: Flags.directory({
       description: CommandBase.messages.getMessage('source.profile.outputFoldersFlagDescription'),
       required: false,
+      deprecated: { message: 'This flag has no effect and will be removed in a future release.' },
     }),
     ...CommandBase.commonFlags,
       ...CommandBase.flags,
@@ -175,7 +172,11 @@ export default class Profile extends CommandBase {
             }
             break;
           default:
-            permSetExistingNames = Array.from(permCollection.keys());
+            // Layout assignments are keyed by layout + record type: de-duplicate on the layout name
+            permSetExistingNames =
+              permCollection === permSet.layoutAssignments
+                ? Array.from(new Set(Array.from(permCollection.values(), (p) => p.name)))
+                : Array.from(permCollection.keys());
             break;
         }
         for (const permSetExistingName of permSetExistingNames) {
@@ -204,17 +205,6 @@ export default class Profile extends CommandBase {
         for (const notFound of notFoundInOrg) {
           this.UX.log(`\t\t${notFound}`);
         }
-      }
-
-      if (flags.modify) {
-        /*
-        const outFilePath = this.flags.output
-          ? path.join(this.flags.output, filePath)
-          : filePath;
-
-        this.UX.log(`\tUpdating: ${outFilePath}`);
-        await Utils.writeObjectToXmlFile(outFilePath, newPermSet.toXmlObj());
-        */
       }
     }
 

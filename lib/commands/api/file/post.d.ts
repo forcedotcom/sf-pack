@@ -11,6 +11,6 @@ export default class Post extends FileBase {
         metadata: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
     protected doFileAction(recordRaw: object): Promise<RestResult | null>;
-    protected postFile(objectName: string, objectRecord: any, filePath: string): Promise<any>;
+    protected postFile(objectName: string, objectRecord: any): Promise<any>;
     protected sanitizeRecord(rawRecord: object, columns: string[] | null): any;
 }

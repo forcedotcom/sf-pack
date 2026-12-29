@@ -116,6 +116,8 @@ describe('apex coverage clear Tests', () => {
     expect(exitCode).to.equal(1);
     expect(warnings).to.have.length(1);
     expect(warnings[0]).to.include('404');
+    expect(logs).to.include('Clearing Code Coverage Data.');
+    expect(logs.some((l) => /^Clearing 1 \w+ records\.\.\.$/.test(l))).to.be.true;
     expect(logs).to.not.include('Cleared.');
   });
 });

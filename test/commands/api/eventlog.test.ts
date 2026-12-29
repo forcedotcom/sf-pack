@@ -12,10 +12,14 @@ const ID1 = '0AT000000000001AAA';
 const ID2 = '0AT000000000002AAA';
 const CSV1 = 'EVENT_TYPE,TIMESTAMP\nContentTransfer,20260101\n';
 
-describe('api eventlog Tests', () => {
+describe('api eventlog Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('api-eventlog');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
-  const dir = path.join(Setup.tmpPath, 'api-eventlog-test');
+  const dir = Setup.suiteTmp('api-eventlog');
   const outDir = path.join(dir, 'out');
   const optionsPath = path.join(dir, 'eventlog-options.json');
 

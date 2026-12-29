@@ -59,7 +59,11 @@ class BareFileCommand extends FileBase {
   }
 }
 
-describe('FileBase Tests', () => {
+describe('FileBase Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('file-base');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
   let dir: string;
@@ -69,7 +73,7 @@ describe('FileBase Tests', () => {
     TestFileCommand.reset();
     mockOrg = new MockOrg($$);
     await mockOrg.init();
-    dir = Setup.getTmpPath(`file-base-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+    dir = Setup.suiteTmp('file-base');
     await Utils.mkDirPath(dir);
     csv = path.join(dir, 'records.csv');
     await fs.writeFile(csv, '"Id","PathOnClient"\n"001","a.txt"\n"002","b.txt"\n"003","c.txt"\n');

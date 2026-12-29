@@ -43,6 +43,8 @@ export type RestBody = unknown;
 
 export type QueryOptions = {
   tooling?: boolean;
+  /** Return the records in pages of this size (nextRecordsUrl / queryMore), like the real API does */
+  pageSize?: number;
 }
 
 export type RestOptions = {
@@ -63,6 +65,7 @@ type QueryRoute = {
   pattern: RegExp;
   records: QueryRecords;
   tooling: boolean;
+  pageSize?: number;
 }
 
 type RestRoute = {
@@ -82,6 +85,8 @@ type RestRoute = {
 export class MockOrg {
   public readonly testData = new MockTestOrgData();
   public readonly soql: string[] = [];
+  /** Locators of the queryMore (nextRecordsUrl) requests seen by the mock */
+  public readonly queryMoreLocators: string[] = [];
   public readonly restCalls: RestCall[] = [];
   /** Names of the sobjects passed to Connection.describe (see onDescribe) */
   public readonly describeCalls: string[] = [];
@@ -93,6 +98,9 @@ export class MockOrg {
   private requestRoutes: Array<{ pattern: RegExp; method?: string; handler: (request: any) => any }> = [];
   private restRoutes: RestRoute[] = [];
   private describeRoutes = new Map<string, any>();
+  /** Pages still to be served by queryMore, by query locator */
+  private pendingPages = new Map<string, { records: any[]; totalSize: number; pageSize: number }>();
+  private nextLocator = 0;
 
   public constructor(private readonly $$: MockTestContext) {}
 
@@ -148,7 +156,7 @@ export class MockOrg {
 
   /** Answer SOQL whose text matches the regex. Records may be a function of the SOQL. */
   public onQuery(pattern: RegExp, records: QueryRecords, options: QueryOptions = {}): this {
-    this.queryRoutes.push({ pattern, records, tooling: options.tooling ?? false });
+    this.queryRoutes.push({ pattern, records, tooling: options.tooling ?? false, pageSize: options.pageSize });
     return this;
   }
 
@@ -182,9 +190,37 @@ export class MockOrg {
     return this;
   }
 
+  private queryMore(locator: string, isTooling: boolean): Promise<any> {
+    this.queryMoreLocators.push(locator);
+    const pending = this.pendingPages.get(locator);
+    if (!pending) {
+      return Promise.reject(new Error(`MockOrg: unknown query locator: ${locator}`));
+    }
+    this.pendingPages.delete(locator);
+    return Promise.resolve(this.queryPage(pending.records, pending.pageSize, pending.totalSize, isTooling));
+  }
+
+  /** The next page of `remaining` records, with a nextRecordsUrl when there are more */
+  private queryPage(remaining: any[], pageSize: number, totalSize: number, isTooling: boolean): any {
+    const page = remaining.slice(0, pageSize);
+    const rest = remaining.slice(pageSize);
+    if (rest.length === 0) {
+      return { done: true, totalSize, records: page };
+    }
+    const locator = `01gMOCK${this.nextLocator++}-${pageSize}`;
+    this.pendingPages.set(locator, { records: rest, totalSize, pageSize });
+    const nextRecordsUrl = `/services/data/v${API_VERSION}/${isTooling ? 'tooling/' : ''}query/${locator}`;
+    return { done: false, totalSize, nextRecordsUrl, records: page };
+  }
+
   private handleConnectionRequest(request: any): Promise<any> {
     const url = new URL((typeof request === 'string' ? request : request.url) as string);
     const soql = url.searchParams.get('q');
+    // queryMore: the locator of a nextRecordsUrl handed out earlier
+    const moreMatch = url.pathname.match(/\/query(?:All)?\/([^/?]+)$/);
+    if (!soql && moreMatch) {
+      return this.queryMore(moreMatch[1], url.pathname.includes('/tooling/'));
+    }
     if (soql && /\/(tooling\/)?(query|queryAll)\/?$/.test(url.pathname)) {
       this.soql.push(soql);
       const isTooling = url.pathname.includes('/tooling/');
@@ -193,6 +229,9 @@ export class MockOrg {
         return Promise.reject(new Error(`MockOrg: unmocked ${isTooling ? 'tooling ' : ''}SOQL: ${soql}`));
       }
       const records = typeof route.records === 'function' ? route.records(soql) : route.records;
+      if (route.pageSize && records.length > route.pageSize) {
+        return Promise.resolve(this.queryPage(records, route.pageSize, records.length, isTooling));
+      }
       return Promise.resolve({ done: true, totalSize: records.length, records });
     }
     const describeMatch = url.pathname.match(/\/sobjects\/([^/]+)\/describe\/?$/);

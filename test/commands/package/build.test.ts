@@ -12,10 +12,10 @@ describe('package build Tests', () => {
     await mockOrg.init();
   });
 
-  it('logs its description and exits 0', async () => {
+  it('warns it is deprecated, logs its description and exits 0', async () => {
     const { logs, warnings, exitCode, error, cmdStubs } = await runCommand(Build, [], $$, mockOrg);
     expect(error).to.be.undefined;
-    expect(warnings).to.deep.equal([]);
+    expect(warnings).to.deep.equal(['The "build" command has been deprecated.']);
     expect(exitCode).to.equal(0);
     expect(logs).to.include('Done.');
     expect(cmdStubs.info.args.map((a) => a[0] as string)).to.deep.equal([String(Build.description)]);

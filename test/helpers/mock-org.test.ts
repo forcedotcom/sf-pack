@@ -23,6 +23,27 @@ describe('MockOrg Tests', () => {
     expect(mockOrg.soql).to.have.length(2);
   });
 
+  it('Can page query results (nextRecordsUrl / queryMore)', async () => {
+    const records = Array.from({ length: 5 }, (_v, i) => ({ Id: `00${i}` }));
+    mockOrg.onQuery(/FROM Contact/, records, { pageSize: 2 });
+    const result = await SfQuery.queryOrg(org, 'SELECT Id FROM Contact');
+    expect(result.map((r) => r.Id)).to.deep.equal(['000', '001', '002', '003', '004']);
+    // 1 query + 2 queryMore calls
+    expect(mockOrg.soql).to.have.length(1);
+    expect(mockOrg.queryMoreLocators).to.have.length(2);
+  });
+
+  it('Can page tooling query results', async () => {
+    mockOrg.onQuery(/FROM ApexClass/, [{ Id: 'a' }, { Id: 'b' }, { Id: 'c' }], { tooling: true, pageSize: 2 });
+    const result = await SfQuery.queryOrg(org, 'SELECT Id FROM ApexClass', true);
+    expect(result.map((r) => r.Id)).to.deep.equal(['a', 'b', 'c']);
+  });
+
+  it('Does not page results that fit in one page', async () => {
+    mockOrg.onQuery(/FROM Lead/, [{ Id: '1' }, { Id: '2' }], { pageSize: 2 });
+    expect(await SfQuery.queryOrg(org, 'SELECT Id FROM Lead')).to.have.length(2);
+  });
+
   it('Throws on unmocked queries', async () => {
     try {
       await SfQuery.queryOrg(org, 'SELECT Id FROM Account');

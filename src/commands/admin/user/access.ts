@@ -5,6 +5,8 @@ import { CommandBase } from '../../../helpers/command-base.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
 import { Office } from '../../../helpers/office.js';
 
+const QUERY_CHUNK_SIZE = 200;
+
 export default class Access extends CommandBase {
   public static description = CommandBase.messages.getMessage('admin.user.access.commandDescription');
 
@@ -38,40 +40,87 @@ export default class Access extends CommandBase {
     ...CommandBase.flags,
   };
 
+  /**
+   * Gets the PermissionSetAssignments for each app. The callbacks are invoked once with all the ids (the
+   * callbacks are responsible for chunking) and the results are grouped in memory by SetupEntityId / PermissionSetId.
+   */
   public static async getAppAccess(
     appMenuItems: any[],
     permissionSetMap: Map<string, any>,
-    getSetupEntityAccessCallback: (id: string, label: string) => Promise<any[]>,
-    getPermissionSetAssignmentCallback: (id: string, label: string) => Promise<any[]>
+    getSetupEntityAccessCallback: (items: Array<{ id: string; label: string }>) => Promise<any[]>,
+    getPermissionSetAssignmentCallback: (items: Array<{ id: string; label: string }>) => Promise<any[]>
   ): Promise<Map<string, any[]>> {
-    const permissionSetsById = new Map<string, any[]>();
-
     const appAccessByAppLabel = new Map<string, any[]>();
 
-    for (const appMenuItem of appMenuItems) {
-      const label = appMenuItem.Label as string;
-      const setupEntityAccesses = await getSetupEntityAccessCallback(String(appMenuItem.ApplicationId), String(label));
-      for (const setupEntityAccess of setupEntityAccesses) {
+    const apps = appMenuItems.map((appMenuItem) => ({
+      id: String(appMenuItem.ApplicationId),
+      label: String(appMenuItem.Label),
+    }));
+    const uniqueApps = [...new Map(apps.map((app) => [app.id, app])).values()];
+    const setupEntityAccesses = uniqueApps.length > 0 ? await getSetupEntityAccessCallback(uniqueApps) : [];
+    const accessesByAppId = new Map<string, any[]>();
+    for (const setupEntityAccess of setupEntityAccesses) {
+      const appId = Access.idKey(setupEntityAccess.SetupEntityId);
+      let accesses = accessesByAppId.get(appId);
+      if (!accesses) {
+        accesses = [];
+        accessesByAppId.set(appId, accesses);
+      }
+      accesses.push(setupEntityAccess);
+    }
+
+    // Only the PermissionSets that grant access to an App are needed
+    const neededPermissionSets = new Map<string, { id: string; label: string }>();
+    for (const app of apps) {
+      for (const setupEntityAccess of accessesByAppId.get(Access.idKey(app.id)) ?? []) {
+        const permissionSet = permissionSetMap.get(String(setupEntityAccess.ParentId));
+        if (permissionSet && !neededPermissionSets.has(permissionSet.Id as string)) {
+          neededPermissionSets.set(permissionSet.Id as string, {
+            id: permissionSet.Id as string,
+            label: permissionSet.Label as string,
+          });
+        }
+      }
+    }
+
+    const assignmentsByPermissionSetId = new Map<string, any[]>();
+    for (const id of neededPermissionSets.keys()) {
+      assignmentsByPermissionSetId.set(Access.idKey(id), []);
+    }
+    if (neededPermissionSets.size > 0) {
+      const assignments = await getPermissionSetAssignmentCallback([...neededPermissionSets.values()]);
+      for (const assignment of assignments) {
+        assignmentsByPermissionSetId.get(Access.idKey(assignment.PermissionSetId))?.push(assignment);
+      }
+    }
+
+    for (const app of apps) {
+      for (const setupEntityAccess of accessesByAppId.get(Access.idKey(app.id)) ?? []) {
         const permissionSet = permissionSetMap.get(String(setupEntityAccess.ParentId));
         if (!permissionSet) {
           continue;
         }
-        const id = permissionSet.Id as string;
-        // Check and see if we have already gotten the assignments for this PermSet
-        let permissionSetAssignments = permissionSetsById.get(id);
-        if (!permissionSetAssignments) {
-          permissionSetAssignments = await getPermissionSetAssignmentCallback(id, permissionSet.Label as string);
-          permissionSetsById.set(id, permissionSetAssignments);
-        }
-
-        if (!appAccessByAppLabel.has(label)) {
-          appAccessByAppLabel.set(label, []);
+        if (!appAccessByAppLabel.has(app.label)) {
+          appAccessByAppLabel.set(app.label, []);
         }
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        appAccessByAppLabel.get(label)?.push(...permissionSetAssignments);
+        appAccessByAppLabel.get(app.label)?.push(...(assignmentsByPermissionSetId.get(Access.idKey(permissionSet.Id)) ?? []));
       }
     }
     return appAccessByAppLabel;
+  }
+
+  // Salesforce Ids may be returned in 15 or 18 character form; the first 15 are unique
+  private static idKey(id: unknown): string {
+    return String(id).slice(0, 15);
+  }
+
+  private static chunk<T>(items: T[]): T[][] {
+    const chunks: T[][] = [];
+    for (let i = 0; i < items.length; i += QUERY_CHUNK_SIZE) {
+      chunks.push(items.slice(i, i + QUERY_CHUNK_SIZE));
+    }
+    return chunks;
   }
 
   protected async runInternal(): Promise<void> {
@@ -91,7 +140,7 @@ export default class Access extends CommandBase {
 
     let query = 'SELECT Id, ApplicationId, Name, Label FROM AppMenuItem';
     if (apps && apps.length > 0) {
-      const appsFilter = `'${apps.join("','")}'`;
+      const appsFilter = apps.map((app) => SfQuery.quote(app)).join(',');
       query += ` WHERE Label IN (${appsFilter})`;
       this.UX.log(`Getting Specific App Access: ${appsFilter}`);
     } else {
@@ -99,26 +148,40 @@ export default class Access extends CommandBase {
     }
     const appMenuItems = await SfQuery.queryOrg(this.requiredOrg, query);
 
-    const getSetupEntityAccessCallBack = async (id: string, label: string): Promise<Record[]> => {
-      this.UX.log(`Getting permissions for App: ${label}<${id}>`);
-      const results = await SfQuery.queryOrg(
-        this.requiredOrg,
-        'SELECT Id, SetupEntityId, ParentId ' +
-          'FROM SetupEntityAccess ' +
-          `WHERE SetupEntityType = 'TabSet' AND SetupEntityId = '${id}'`
-      );
+    const getSetupEntityAccessCallBack = async (items: Array<{ id: string; label: string }>): Promise<Record[]> => {
+      for (const { id, label } of items) {
+        this.UX.log(`Getting permissions for App: ${label}<${id}>`);
+      }
+      const results: Record[] = [];
+      for (const chunk of Access.chunk(items)) {
+        results.push(
+          ...(await SfQuery.queryOrg(
+            this.requiredOrg,
+            'SELECT Id, SetupEntityId, ParentId ' +
+              'FROM SetupEntityAccess ' +
+              `WHERE SetupEntityType = 'TabSet' AND SetupEntityId ${SfQuery.getInClause(chunk.map((i) => i.id)) as string}`
+          ))
+        );
+      }
       return results;
     };
 
-    const getPermissionSetAssignmentCallback = async (id: string, label: string): Promise<any[]> => {
-      this.UX.log(`Getting Users for PermissionSet: ${label}<${id}>`);
-      const results = await SfQuery.queryOrg(
-        this.requiredOrg,
-        'SELECT Id, PermissionSetId, PermissionSet.Label, PermissionSet.ProfileId, ' +
-          'PermissionSet.Profile.Name, AssigneeId, Assignee.Username, ExpirationDate ' +
-          'FROM PermissionSetAssignment ' +
-          `WHERE PermissionSetId = '${id}'`
-      );
+    const getPermissionSetAssignmentCallback = async (items: Array<{ id: string; label: string }>): Promise<any[]> => {
+      for (const { id, label } of items) {
+        this.UX.log(`Getting Users for PermissionSet: ${label}<${id}>`);
+      }
+      const results: any[] = [];
+      for (const chunk of Access.chunk(items)) {
+        results.push(
+          ...(await SfQuery.queryOrg(
+            this.requiredOrg,
+            'SELECT Id, PermissionSetId, PermissionSet.Label, PermissionSet.ProfileId, ' +
+              'PermissionSet.Profile.Name, AssigneeId, Assignee.Username, ExpirationDate ' +
+              'FROM PermissionSetAssignment ' +
+              `WHERE PermissionSetId ${SfQuery.getInClause(chunk.map((i) => i.id)) as string}`
+          ))
+        );
+      }
       return results;
     };
 

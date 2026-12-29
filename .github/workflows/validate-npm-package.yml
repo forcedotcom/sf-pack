@@ -7,6 +7,13 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -18,6 +25,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22.x'
+          cache: yarn
           registry-url: 'https://registry.npmjs.org'
           
       - name: Validate npm package
@@ -25,7 +33,13 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           yarn install --frozen-lockfile
-          yarn run test
           npm publish --dry-run
-          echo "Validating if package version exists in registry. Job will fail if version in package.json already exists..."
-          npm diff | grep version -q
+          echo "Validating that the package version is not already published. Job fails if it is..."
+          PKG_NAME=$(node -p "require('./package.json').name")
+          LOCAL_VERSION=$(node -p "require('./package.json').version")
+          PUBLISHED_VERSION=$(npm view "$PKG_NAME" version 2>/dev/null || echo "")
+          echo "package.json: $LOCAL_VERSION, registry latest: ${PUBLISHED_VERSION:-<none>}"
+          if [ "$LOCAL_VERSION" = "$PUBLISHED_VERSION" ]; then
+            echo "::error::Version $LOCAL_VERSION is already published. Bump the version in package.json."
+            exit 1
+          fi

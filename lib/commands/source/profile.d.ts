@@ -1,7 +1,6 @@
 import { CommandBase } from '../../helpers/command-base.js';
 import { PermissionSet } from '../../helpers/sf-permission.js';
 export default class Profile extends CommandBase {
-    static defaultSourceFolder: string | null;
     static defaultPermissionsGlobs: string[];
     static description: string;
     static examples: string[];

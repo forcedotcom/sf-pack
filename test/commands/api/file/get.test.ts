@@ -10,10 +10,14 @@ import { runCommand } from '../../../helpers/command-test.js';
 const ID1 = '068000000000001AAA';
 const ID2 = '068000000000002AAA';
 
-describe('api file get Tests', () => {
+describe('api file get Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('api-file-get');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
-  const dir = path.join(Setup.tmpPath, 'api-file-get-test');
+  const dir = Setup.suiteTmp('api-file-get');
   const filesDir = path.join(dir, 'files');
   const csvPath = path.join(dir, 'records.csv');
 

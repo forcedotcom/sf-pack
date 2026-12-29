@@ -45,11 +45,13 @@ export default class SchemaUtils {
     if (!collection) {
       throw new Error('The collection argument cannot be null.');
     }
-    const context = SchemaUtils.dynamicContext;
+    // Compile once and reuse a single context, updating only the per-row variable.
+    const script = new vm.Script(dynamicCode);
+    const context = vm.createContext(SchemaUtils.dynamicContext) as Record<string, unknown>;
     context[SchemaUtils.CONTEXT_SCHEMA] = schema;
     for (const item of collection) {
       context[SchemaUtils.CONTEXT_FIELD] = item;
-      const row = vm.runInNewContext(dynamicCode, context);
+      const row = script.runInContext(context);
       yield row;
     }
   }

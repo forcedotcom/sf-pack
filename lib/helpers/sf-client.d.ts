@@ -40,14 +40,10 @@ export declare class SfClient {
     constructor(org: Org);
     getHeaders(): any;
     initialize(forceRefresh?: boolean): Promise<void>;
-    getInstanceUrl(forceRefresh: boolean): Promise<string>;
-    setApiVersion(apiVersion: number): void;
     getMetadataSchemas(apiKind?: ApiKind): AsyncGenerator<any, void, void>;
-    getMetadataSchema(metaDataType: string, apiKind?: ApiKind): Promise<RestResult>;
     getById(metaDataType: string, id: string, apiKind?: ApiKind): Promise<RestResult>;
     getByIds(metaDataType: string, ids: string[], apiKind?: ApiKind): AsyncGenerator<RestResult, void, void>;
     getByRecords(metaDataType: string, records: any[], recordIdField?: string, apiKind?: ApiKind): AsyncGenerator<RestResult, void, void>;
-    updateByRecord(metaDataType: string, record: any, recordIdField?: string, apiKind?: ApiKind): Promise<RestResult>;
     updateByRecords(metaDataType: string, records: any[], recordIdField?: string, apiKind?: ApiKind): AsyncGenerator<RestResult, void, void>;
     postObjectMultipart(objectName: string, objectRecord: any, fileName: string, filePath: string): Promise<any>;
     do(action: RestAction, metaDataType: string, records?: any[] | null, recordIdField?: string, apiKind?: ApiKind, validStatusCodes?: number[]): AsyncGenerator<RestResult, void, void>;

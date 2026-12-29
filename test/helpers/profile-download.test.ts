@@ -65,14 +65,16 @@ const objPerm = (type: string, read: boolean): any => ({
 });
 
 describe('Profile Command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('profile-download');
+  });
+
   const $$ = new MockTestContext();
-  const outDir = Setup.getTmpPath('profile-download');
+  const outDir = Setup.suiteTmp('profile-download');
   let mockOrg: MockOrg;
   let org: Org;
 
   beforeEach(async () => {
-    // Reset static state that would leak between tests
-    (ProfileDownload as any).org = undefined;
     mockOrg = new MockOrg($$);
     org = await mockOrg.init();
   });
@@ -85,7 +87,7 @@ describe('Profile Command Tests', () => {
     it('Can Handle Nulls', async () => {
       mockOrg.onQuery(/from Profile/i, []);
       const orgProfiles = await ProfileDownload.checkOrgProfiles(org);
-      expect(orgProfiles).is.not.null;
+      expect(orgProfiles).to.be.instanceOf(Map);
       expect(orgProfiles.size).to.equal(0);
     });
 
@@ -104,7 +106,7 @@ describe('Profile Command Tests', () => {
 
     it('Can construct', () => {
       const inst = new ProfileDownload(org, [], new Map<string, string>(), 'rootDir');
-      expect(inst).is.not.null;
+      expect(inst).to.be.instanceOf(ProfileDownload);
       expect(inst.rootDir).to.equal('rootDir');
     });
   });
@@ -152,7 +154,7 @@ describe('Profile Command Tests', () => {
       expect(text).to.contain('Account.AccountNumber');
       expect(text).to.not.contain('loginHours');
       const readData = await Utils.readObjectFromXmlFile(file);
-      expect(readData).is.not.null;
+      expect(readData).to.have.property('Profile');
     });
   });
 
@@ -184,7 +186,7 @@ describe('Profile Command Tests', () => {
       const orgAllProfilesMap = await ProfileDownload.checkOrgProfiles(org);
       const downloader = new ProfileDownload(org, ['Admin'], orgAllProfilesMap, outDir);
       const permissions = await downloader.downloadPermissions();
-      expect(permissions).is.not.null;
+      expect(permissions).to.be.instanceOf(Map);
       expect(permissions.size).to.equal(1);
 
       const filePath = permissions.get('Admin');
@@ -201,6 +203,44 @@ describe('Profile Command Tests', () => {
       const fieldQuery = mockOrg.soql.find((q) => q.includes('FROM FieldPermissions'));
       expect(fieldQuery).to.contain("SobjectType IN ('Company__c')");
       expect(fieldQuery).to.contain("Parent.ProfileId='00e1'");
+    });
+
+    it('Handles a profile with no fieldPermissions', async () => {
+      const json = getProfileJson();
+      delete json.fieldPermissions;
+      mockOrg
+        .onQuery(/FROM ObjectPermissions/, objectPermissionFromQuery)
+        .onQuery(/FROM FieldPermissions/, fieldPermissionsFromQuery)
+        .stubMetadata('read', json);
+      const downloader = new ProfileDownload(org, ['Admin'], new Map([['Admin', '00e1']]), outDir);
+      const permissions = await downloader.downloadPermissions();
+      const written = JSON.parse((await Utils.readFile(permissions.get('Admin')!))!);
+      expect(written.fieldPermissions).to.have.length(1);
+    });
+
+    it('Uses its own org per instance', async () => {
+      const otherOrg = { getConnection: () => ({ metadata: { read: async () => ({ fullName: 'Other' }) } }) } as unknown as Org;
+      mockOrg.stubMetadata('read', { fullName: 'Mine' });
+      const first = new ProfileDownload(org, [], new Map(), outDir);
+      const second = new ProfileDownload(otherOrg, [], new Map(), outDir);
+      expect((await first.retrieveProfileMetaData('P')).fullName).to.equal('Mine');
+      expect((await second.retrieveProfileMetaData('P')).fullName).to.equal('Other');
+    });
+
+    it('Cleans up the temp folder when a download fails', async () => {
+      mockOrg.stubMetadata('read', () => {
+        throw new Error('boom');
+      });
+      const downloader = new ProfileDownload(org, ['Admin'], new Map(), outDir);
+      let message = '';
+      try {
+        await downloader.downloadPermissions();
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).to.contain('boom');
+      expect(await Utils.pathExists(path.join(outDir, Utils.tempFilesPath))).to.be.false;
+      expect(downloader.profileFilePath.size).to.equal(0);
     });
 
     it('Adds missing field permissions to fieldLevelSecurities when present', async () => {

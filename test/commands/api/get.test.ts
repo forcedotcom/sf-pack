@@ -10,10 +10,14 @@ import { runCommand } from '../../helpers/command-test.js';
 const ID1 = '001000000000001AAA';
 const ID2 = '001000000000002AAA';
 
-describe('api get Tests', () => {
+describe('api get Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('api-get');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
-  const outDir = path.join(Setup.tmpPath, 'api-get-test');
+  const outDir = Setup.suiteTmp('api-get');
 
   const gets = () => mockOrg.restCalls.filter((c) => c.action === RestAction.GET && c.url.includes('/sobjects/'));
 

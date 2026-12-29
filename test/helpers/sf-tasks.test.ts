@@ -1,13 +1,12 @@
 import { expect } from 'chai';
-import { Org } from '@salesforce/core';
+import { Lifecycle, Org } from '@salesforce/core';
 import { MetadataApi } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import { SfJobInfo, SfTasks } from '../../src/helpers/sf-tasks.js';
 import { SfEntity, SfQuery } from '../../src/helpers/sf-query.js';
 import { SfUI } from '../../src/helpers/sf-ui.js';
 import { ApiKind } from '../../src/helpers/sf-client.js';
-import Constants from '../../src/helpers/constants.js';
-import { RestAction, RestResult } from '../../src/helpers/utils.js';
+import { RestAction } from '../../src/helpers/utils.js';
 import { MockOrg, MockTestContext } from './mock-org.js';
 
 const JSON_TYPE = { contentType: 'application/json' };
@@ -80,20 +79,6 @@ const describeMetadatasTest = new Set<any>([
     childXmlNames: [],
   },
 ]);
-
-describe('Sf Tasks Config Tests', () => {
-  // Intentionally no MockTestContext: these read the real CLI config and must work with no org configured
-  it('Can Get Config Variable', async () => {
-    const existingValue = await SfTasks.getMaxQueryLimit();
-    expect(existingValue).to.be.a('number');
-  }).timeout(0);
-
-  it('Can Get getDefaultOrgAlias', async () => {
-    const existingValue = await SfTasks.getDefaultOrgAlias();
-    expect(existingValue === undefined || typeof existingValue === 'string').to.be.true;
-  }).timeout(0);
-});
-
 describe('Sf Tasks Tests', () => {
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
@@ -167,6 +152,18 @@ describe('Sf Tasks Tests', () => {
       expect(queries).to.deep.equal([{ type: 'CustomObject' }, { type: 'CustomObject', folder: 'MyFolder' }]);
     });
 
+    it('Can listMetadata with a single query as an object', async () => {
+      const queries: any[] = [];
+      $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((query: any) => {
+        queries.push(query);
+        return Promise.resolve([] as any);
+      });
+      for await (const result of SfTasks.listMetadata(org, 'CustomObject')) {
+        expect(result).to.be.null;
+      }
+      expect(queries).to.deep.equal([{ type: 'CustomObject' }]);
+    });
+
     it('Can handle no results', async () => {
       mockOrg.stubMetadata('list', undefined);
       const results = [];
@@ -184,13 +181,40 @@ describe('Sf Tasks Tests', () => {
     });
 
     it('Can listMetadatas', async () => {
-      $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((query: any) =>
-        Promise.resolve([{ fullName: `${query.type as string}1` }, { fullName: `${query.type as string}2` }] as any)
+      const stub = $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((queries: any) =>
+        Promise.resolve(
+          (Array.isArray(queries) ? queries : [queries]).flatMap((q: any) => [
+            { fullName: `${q.type as string}1`, type: q.type },
+            { fullName: `${q.type as string}2`, type: q.type },
+          ]) as any
+        )
       );
       const results = await SfTasks.listMetadatas(org, new Set<string>(['CustomObject', 'ApexClass']));
       expect([...results!.keys()]).to.deep.equal(['CustomObject', 'ApexClass']);
       expect(results!.get('CustomObject')!.map((r) => r.fullName)).to.deep.equal(['CustomObject1', 'CustomObject2']);
       expect(results!.get('ApexClass')).to.have.length(2);
+      // Both types are listed with a single batched call
+      expect(stub.callCount).to.equal(1);
+      expect(stub.firstCall.args[0]).to.deep.equal([{ type: 'CustomObject' }, { type: 'ApexClass' }]);
+    });
+
+    it('Batches listMetadatas queries 3 at a time', async () => {
+      const stub = $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((queries: any) =>
+        Promise.resolve(
+          (Array.isArray(queries) ? queries : [queries]).map((q: any) => ({
+            fullName: `${q.type as string}1`,
+            type: q.type,
+          })) as any
+        )
+      );
+      const types = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+      const results = await SfTasks.listMetadatas(org, types);
+      expect(stub.callCount).to.equal(3);
+      expect(stub.getCalls().map((c) => (Array.isArray(c.args[0]) ? c.args[0].length : 1))).to.deep.equal([3, 3, 1]);
+      expect([...results!.keys()]).to.deep.equal(types);
+      for (const type of types) {
+        expect(results!.get(type)!.map((r) => r.fullName)).to.deep.equal([`${type}1`]);
+      }
     });
   });
 
@@ -253,25 +277,12 @@ describe('Sf Tasks Tests', () => {
     it('Can enqueueApexTests and wait', async () => {
       let queueCalls = 0;
       mockOrg
-        .onQuery(
-          /FROM ApexClass/,
-          [
-            {
-              Id: '01p000000000001',
-              Name: 'LeadTest',
-              SymbolTable: { methods: [{ annotations: [{ name: 'IsTest' }] }] },
-            },
-          ],
-          { tooling: true }
-        )
         .onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, '"707000000000003"', JSON_TYPE)
         // The parent job has started, then the queue items drain
         .onQuery(/FROM AsyncApexJob/, [])
         .onQuery(/FROM ApexTestQueueItem/, () => (++queueCalls < 3 ? [{ ApexClassId: '01p000000000001' }] : []));
 
-      const testClasses = await SfQuery.getApexTestClasses(org);
-      expect(testClasses).to.have.length(1);
-      const results = await SfTasks.enqueueApexTests(org, testClasses!.slice(0, 1));
+      const results = await SfTasks.enqueueApexTests(org, [{ id: '01p000000000001', name: 'LeadTest' }] as SfEntity[]);
       expect(results!.id).to.equal('707000000000003');
 
       const counts: number[] = [];
@@ -308,7 +319,7 @@ describe('Sf Tasks Tests', () => {
     });
 
     it('Can getTypesForPackage', async () => {
-      $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((query: any) => {
+      const listFor = (query: any): Promise<any[]> => {
         const key = query.folder ? `${query.type as string}:${query.folder as string}` : (query.type as string);
         switch (key) {
           case 'InstalledPackage':
@@ -336,7 +347,12 @@ describe('Sf Tasks Tests', () => {
           default:
             return Promise.reject(new Error(`Unexpected list: ${key}`));
         }
-      });
+      };
+      const listStub = $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((queries: any) =>
+        Array.isArray(queries)
+          ? Promise.all(queries.map(listFor)).then((r) => r.flat() as any)
+          : (listFor(queries) as any)
+      );
       mockOrg.onQuery(/FROM Folder/, [
         { Id: '00l1', Name: 'Parent', DeveloperName: 'Parent', ParentId: null, Type: 'Report' },
         { Id: '00l2', Name: 'Child', DeveloperName: 'Child', ParentId: '00l1', Type: 'Report' },
@@ -368,10 +384,50 @@ describe('Sf Tasks Tests', () => {
       expect(byName.get('EmailTemplate')).to.deep.equal(['Parent', 'Parent/Welcome']);
       // Folder SOQL runs only once
       expect(mockOrg.soql.filter((q) => q.includes('FROM Folder'))).to.have.length(1);
+      // The 3 report folders are listed with one batched call instead of 3 calls
+      const reportFolderCalls = listStub
+        .getCalls()
+        .filter((c) => Array.isArray(c.args[0]) && c.args[0].some((q: any) => q.type === 'Report'));
+      expect(reportFolderCalls).to.have.length(1);
+      expect(reportFolderCalls[0].args[0]).to.have.length(3);
+    });
+
+    it('Batches the folder contents 3 folders at a time and keeps the folder order', async () => {
+      const folders = ['F1', 'F2', 'F3', 'F4'].map((fullName, i) => ({ fullName, id: `00l${i}` }));
+      const stub = $$.SANDBOX.stub(MetadataApi.prototype, 'list').callsFake((queries: any) => {
+        const all: any[] = Array.isArray(queries) ? queries : [queries];
+        return Promise.resolve(
+          all.flatMap((q: any) =>
+            q.type === 'DashboardFolder'
+              ? folders
+              : [{ fullName: `${q.folder as string}/Item` }, { fullName: `${q.folder as string}/Other` }]
+          ) as any
+        );
+      });
+      mockOrg.onQuery(/FROM Folder/, []);
+
+      const results = [];
+      for await (const result of SfTasks.getTypesForPackage(org, new Set<any>([{ xmlName: 'Dashboard', inFolder: true }]))) {
+        results.push(result);
+      }
+      expect(results[0].members).to.deep.equal([
+        'F1', 'F1/Item', 'F1/Other',
+        'F2', 'F2/Item', 'F2/Other',
+        'F3', 'F3/Item', 'F3/Other',
+        'F4', 'F4/Item', 'F4/Other',
+      ]);
+      // 1 call for the folders, then 2 calls (3 + 1 folders) for their contents instead of 4
+      expect(stub.callCount).to.equal(3);
     });
 
     it('Reports list errors and still yields the type', async () => {
       $$.SANDBOX.stub(MetadataApi.prototype, 'list').rejects(new Error('boom'));
+      const warnings: string[] = [];
+      const warnListener = (w: string): Promise<void> => {
+        warnings.push(w);
+        return Promise.resolve();
+      };
+      Lifecycle.getInstance().onWarning(warnListener);
       const messages: string[] = [];
       const oldCallback = SfUI.writeMessageCallback;
       SfUI.writeMessageCallback = (msg: string): void => {
@@ -384,101 +440,10 @@ describe('Sf Tasks Tests', () => {
         }
         expect(results).to.deep.equal([{ name: 'ApexClass', members: [] }]);
         expect(messages.some((m) => m.startsWith('ERROR:'))).to.be.true;
+        expect(warnings.some((w) => w.includes("'ApexClass'") && w.includes('boom'))).to.be.true;
       } finally {
         SfUI.writeMessageCallback = oldCallback;
       }
-    });
-  });
-
-  describe('getSourceTrackingStatus Tests', () => {
-    it('Can Handle Null', () => {
-      expect(SfTasks.getMapFromSourceTrackingStatus(null as unknown as any[])).to.be.null;
-    });
-    it('Can Get Map', function () {
-      const statuses = [
-        {
-          state: 'Remote Changed',
-          fullName: 'Admin',
-          type: 'Profile',
-          filePath: 'force-app\\main\\default\\profiles\\Admin.profile-meta.xml',
-        },
-        {
-          state: 'Remote Changed',
-          fullName: 'Zip_Code__c-Zip Code Layout',
-          type: 'Layout',
-          filePath: 'force-app\\main\\default\\layouts\\Zip_Code__c-Zip Code Layout.layout-meta.xml',
-        },
-        {
-          state: 'Remote Changed (Conflict)',
-          fullName: 'Conflict Layout',
-          type: 'Layout',
-          filePath: 'force-app\\main\\default\\layouts\\Conflict Layout.layout-meta.xml',
-        },
-        {
-          state: 'Remote Deleted',
-          fullName: 'Zip_Code__c.My_Date__c',
-          type: 'CustomField',
-          filePath: 'force-app\\main\\default\\objects\\Zip_Code__c\\fields\\My_Date__c.field-meta.xml',
-        },
-      ];
-      const results = SfTasks.getMapFromSourceTrackingStatus(statuses);
-      const map = results.map;
-      const deletes = results.deletes;
-      const conflicts = results.conflicts;
-
-      expect(map).to.not.be.null;
-      expect(map).to.be.instanceOf(Map);
-      expect(map.get('Profile')[0]).to.equal('Admin');
-
-      expect(conflicts).to.be.instanceOf(Map);
-      expect(conflicts.get('Layout')[0]).to.equal('Conflict Layout');
-
-      expect(deletes).to.be.instanceOf(Map);
-      expect(deletes.get('CustomField')[0]).to.equal('Zip_Code__c.My_Date__c');
-
-      expect(map.get('Bogus')).to.be.undefined;
-    });
-  });
-
-  describe('REST Tests', () => {
-    it('Can getUnsupportedMetadataTypes', async () => {
-      mockOrg.onRest(RestAction.GET, /dx-extended-coverage/, {
-        types: {
-          ApexClass: { channels: { metadataApi: true } },
-          Scontrol: { channels: { metadataApi: false } },
-          Portal: { channels: { metadataApi: false } },
-        },
-      });
-      const types = await SfTasks.getUnsupportedMetadataTypes();
-      expect(types).to.deep.equal(['Portal', 'Scontrol']);
-      expect(mockOrg.restCalls).to.have.length(1);
-      expect(mockOrg.restCalls[0].url).to.equal(Constants.METADATA_COVERAGE_REPORT_URL);
-      expect(mockOrg.restCalls[0].action).to.equal(RestAction.GET);
-    });
-
-    it('Returns empty list when the coverage report fails', async () => {
-      mockOrg.onRest(RestAction.GET, /dx-extended-coverage/, { message: 'down' }, { code: 503 });
-      expect(await SfTasks.getUnsupportedMetadataTypes()).to.deep.equal([]);
-    });
-
-    it('Returns empty list when the report has no types', async () => {
-      mockOrg.onRest(RestAction.GET, /dx-extended-coverage/, {});
-      expect(await SfTasks.getUnsupportedMetadataTypes()).to.deep.equal([]);
-    });
-
-    it('Collects types that are not exposed in Metadata API', () => {
-      const types = SfTasks.getUnsupportedMetadataTypesFromReport({
-        ApexClass: { channels: { metadataApi: true } },
-        Portal: { channels: { metadataApi: false } },
-        Scontrol: { channels: { metadataApi: false } },
-        MissingChannels: {},
-      });
-      expect(types).to.deep.equal(['Portal', 'Scontrol']);
-    });
-
-    it('Handles missing reports', () => {
-      expect(SfTasks.getUnsupportedMetadataTypesFromReport(null)).to.deep.equal([]);
-      expect(SfTasks.getUnsupportedMetadataTypesFromReport(undefined)).to.deep.equal([]);
     });
   });
 
@@ -489,12 +454,12 @@ describe('Sf Tasks Tests', () => {
 
     it('Can connectToOrg', async () => {
       const results = await SfTasks.getConnection(mockOrg.testData.username);
-      expect(results).to.not.be.null;
+      expect(results).to.exist;
       expect(results!.getUsername()).to.equal(mockOrg.testData.username);
     });
   });
-
   describe('waitForJob Tests', () => {
+
     const jobId = '750000000000001';
 
     const newJob = (kind: ApiKind = ApiKind.BULK_QUERY): SfJobInfo => {
@@ -614,19 +579,6 @@ describe('Sf Tasks Tests', () => {
       expect(jobInfo.state).to.not.equal('Completed');
     });
 
-    it('fromRestResult sets an ISO createdDate', () => {
-      const before = Date.now();
-      const failed = SfJobInfo.fromRestResult(Object.assign(new RestResult(), { isError: true }));
-      const queued = SfJobInfo.fromRestResult(Object.assign(new RestResult(), { isError: false, body: '707000000000001' }));
-      expect(failed!.state).to.equal('Failed');
-      expect(queued!.state).to.equal('Queued');
-      expect(queued!.id).to.equal('707000000000001');
-      for (const info of [failed, queued]) {
-        expect(info!.createdDate).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-        expect(Date.parse(info!.createdDate)).to.be.within(before, Date.now());
-      }
-    });
-
     it('waitForJob does not poll a job that is already done', async () => {
       const jobInfo = newJob();
       jobInfo.state = 'Completed';
@@ -636,66 +588,6 @@ describe('Sf Tasks Tests', () => {
       }
       expect(seen).to.have.length(0);
       expect(apiCalls()).to.have.length(0);
-    });
-  });
-
-  describe('executeAnonymousBlock Tests', () => {
-    it('Can Handle Null', async () => {
-      expect(await SfTasks.executeAnonymousBlock(null as unknown as Org, null as unknown as string)).to.be.null;
-    });
-
-    it('Can executeAnonymousBlock', async () => {
-      mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, { compiled: true, success: true });
-      const apex = `System.debug('executeAnonymousBlock Test Line 1');System.debug('executeAnonymousBlock Test Line 2');`;
-      const results = await SfTasks.executeAnonymousBlock(org, apex);
-      expect(results!.isError).to.be.false;
-      expect(results!.body.compiled).to.be.true;
-      expect(results!.body.success).to.be.true;
-      expect(apiCalls()[0].url).to.equal(
-        `${mockOrg.baseUrl}/tooling/executeAnonymous/?anonymousBody=${encodeURI(apex)}`
-      );
-    });
-
-    it('Can executeAnonymousBlock and return error', async () => {
-      mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, {
-        compiled: false,
-        success: false,
-        compileProblem: 'unexpected token',
-      });
-      const results = await SfTasks.executeAnonymousBlock(org, 'executeAnonymousBlock Test Line 1');
-      expect(results!.isError).to.be.true;
-      expect(results!.body.compiled).to.be.false;
-      expect(results!.body.success).to.be.false;
-    });
-
-    it('Counts a runtime failure as an error', async () => {
-      mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, { compiled: true, success: false });
-      const results = await SfTasks.executeAnonymousBlock(org, 'throw new Exception();');
-      expect(results!.isError).to.be.true;
-    });
-
-    it('Passes through HTTP errors', async () => {
-      mockOrg.onRest(RestAction.GET, /tooling\/executeAnonymous/, { message: 'denied' }, { code: 403 });
-      const results = await SfTasks.executeAnonymousBlock(org, 'System.debug(1);');
-      expect(results!.isError).to.be.true;
-      expect(results!.code).to.equal(403);
-    });
-  });
-
-  describe('getOrgLimits Tests', () => {
-    it('Can Handle Null', async () => {
-      expect(await SfTasks.getOrgLimits(null as unknown as Org)).to.be.null;
-    });
-
-    it('Can getOrgLimits', async () => {
-      mockOrg.onRest(RestAction.GET, /\/limits\/$/, {
-        DailyApiRequests: { Max: 15_000, Remaining: 14_990 },
-      });
-      const results = await SfTasks.getOrgLimits(org);
-      expect(results!.isError).to.be.false;
-      expect(results!.body.DailyApiRequests.Max).to.equal(15_000);
-      expect(results!.body.DailyApiRequests.Remaining).to.equal(14_990);
-      expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/limits/`);
     });
   });
 });

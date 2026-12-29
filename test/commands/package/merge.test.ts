@@ -7,7 +7,11 @@ import Setup from '../../helpers/setup.js';
 import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 
-describe('package merge Tests', () => {
+describe('package merge Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('pkg-merge');
+  });
+
   const $$ = new MockTestContext();
   const fixtures = path.join(Setup.testFilesPath, 'merge');
   let mockOrg: MockOrg;
@@ -23,7 +27,7 @@ describe('package merge Tests', () => {
   beforeEach(async () => {
     mockOrg = new MockOrg($$);
     await mockOrg.init();
-    dir = Setup.getTmpPath(`pkg-merge-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+    dir = Setup.suiteTmp('pkg-merge');
     await Utils.mkDirPath(dir);
     source = path.join(dir, 'package-a.xml');
     destination = path.join(dir, 'package-b.xml');
@@ -72,10 +76,10 @@ describe('package merge Tests', () => {
     expect(await members(newDest, 'ApexClass')).to.deep.equal(['ApexClass4', 'ApexClass5', 'ApexClass6']);
   });
 
-  it('does nothing when the source does not exist', async () => {
+  it('fails (and leaves the destination alone) when the source does not exist', async () => {
     const before = await Utils.readFile(destination);
     const { exitCode } = await runCommand(Merge, ['-s', path.join(dir, 'missing.xml'), '-d', destination], $$, mockOrg);
-    expect(exitCode).to.equal(0);
+    expect(exitCode).to.equal(1);
     expect(await Utils.readFile(destination)).to.equal(before);
   });
 

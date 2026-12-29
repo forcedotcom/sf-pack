@@ -26,9 +26,13 @@ const accountDescribe = {
   ],
 };
 
-describe('schema template command Tests', () => {
+describe('schema template command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('schema-template');
+  });
+
   const $$ = new MockTestContext();
-  const outDir = Setup.getTmpPath('schema-template');
+  const outDir = Setup.suiteTmp('schema-template');
   const reportPath = path.join(outDir, 'tpl.csv');
   let mockOrg: MockOrg;
 

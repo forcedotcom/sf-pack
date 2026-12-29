@@ -43,7 +43,7 @@ describe('apex coverage execute Tests', () => {
       classids: null,
       maxFailedTests: -1,
       testLevel: 'RunLocalTests',
-      skipCodeCoverage: true,
+      skipCodeCoverage: false,
     });
     expect(mockOrg.soql).to.include(`SELECT Id FROM AsyncApexJob WHERE Id = '${JOB_ID}' AND Status IN ('Queued')`);
     expect(mockOrg.soql.some((q) => q.endsWith(`AND ParentJobId = '${JOB_ID}'`))).to.be.true;
@@ -59,7 +59,7 @@ describe('apex coverage execute Tests', () => {
 
     expect(warnings).to.deep.equal(['Unable to queue Apex Test(s) - check DailyAsyncApexTests limit.']);
     expect(exitCode).to.equal(1);
-    expect(logs).to.not.include('Apex Tests Queued');
+    expect(logs).to.deep.equal(['Checking for pending tests...', 'Done.']);
     expect(queueCalls()).to.have.length(1);
   });
 
@@ -70,9 +70,10 @@ describe('apex coverage execute Tests', () => {
     const { logs, warnings, exitCode } = await runCommand(Execute, [], $$, mockOrg);
 
     expect(warnings).to.have.length(1);
+    expect(warnings[0]).to.include('bad request');
     expect(warnings[0]).to.not.include('DailyAsyncApexTests');
     expect(exitCode).to.equal(1);
-    expect(logs).to.not.include('Apex Tests Queued');
+    expect(logs).to.deep.equal(['Checking for pending tests...', 'Done.']);
   });
 
   it('returns right after queueing with -w 0', async () => {

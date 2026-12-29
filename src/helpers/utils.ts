@@ -7,7 +7,6 @@ import mime from 'mime-types';
 import { DOMParser, MIME_TYPE } from '@xmldom/xmldom';
 import * as xpath from 'xpath';
 import * as xml2js from 'xml2js';
-import { Logger } from '@salesforce/core';
 import { glob } from 'glob';
 import { Options as CsvOptions, stringify } from 'csv-stringify';
 import bent  from'bent';
@@ -19,7 +18,7 @@ export const NO_CONTENT_CODE = 204;
 export type HttpResponse = {
   statusCode: number;
   headers: Record<string, string>;
-  // raw payload, parsed by Utils.toRestResult
+  // raw payload, parsed by Utils.toRestResult (for errors this is the error payload, if any)
   body?: Buffer;
   // set when the status code is not one of the valid status codes
   errorMessage?: string;
@@ -39,15 +38,6 @@ export class DefaultOptions implements CsvOptions {
   public record_delimiter = Constants.CR + Constants.LF;
 }
 
-export enum LoggerLevel {
-  trace = 'trace',
-  debug = 'debug',
-  info = 'info',
-  warn = 'warn',
-  error = 'error',
-  fatal = 'fatal',
-}
-
 export enum RestAction {
   GET = 'GET',
   PUT = 'PUT',
@@ -56,6 +46,9 @@ export enum RestAction {
   PATCH = 'PATCH',
 }
 
+// Maximum number of redirects getRestResult will follow
+export const MAX_REDIRECTS = 5;
+
 // Default transport: the only code that knows about bent
 export const bentTransport: HttpTransport = async (action, url, data, headers, validStatusCodes) => {
   try {
@@ -63,7 +56,7 @@ export const bentTransport: HttpTransport = async (action, url, data, headers, v
       action.toString(),
       (headers ?? {}) as Record<string, string>,
       ...validStatusCodes
-    )(url, data as bent.RequestBody);
+    )(url, action === RestAction.GET ? undefined : (data as bent.RequestBody));
     const isNoContent = response.statusCode === NO_CONTENT_CODE;
     return {
       statusCode: response.statusCode,
@@ -71,8 +64,28 @@ export const bentTransport: HttpTransport = async (action, url, data, headers, v
       body: isNoContent ? undefined : Buffer.from((await response.arrayBuffer())),
     };
   } catch (err) {
-    const statusError = err as { statusCode: number; headers: Record<string, string>; message: string };
-    return { statusCode: statusError.statusCode, headers: statusError.headers, errorMessage: statusError.message };
+    const statusError = err as {
+      statusCode: number;
+      headers: Record<string, string>;
+      message: string;
+      arrayBuffer?: () => Promise<ArrayBuffer>;
+    };
+    // Keep the error payload (i.e. [{errorCode, message}]) - the status text alone is not helpful.
+    // Redirects are reported as errors by bent, but their body is of no interest.
+    let body: Buffer | undefined;
+    if (statusError.arrayBuffer && !Constants.HTTP_STATUS_REDIRECT.includes(statusError.statusCode)) {
+      try {
+        body = Buffer.from(await statusError.arrayBuffer());
+      } catch {
+        // The body could not be read; fall back to the status text
+      }
+    }
+    return {
+      statusCode: statusError.statusCode,
+      headers: statusError.headers,
+      body,
+      errorMessage: statusError.message,
+    };
   }
 };
 
@@ -91,6 +104,8 @@ export class RestResult {
   public contentType: string | undefined;
   public isBinary = false;
   public headers: any;
+  // The HTTP status text of an error (i.e. 'Bad Request')
+  public statusMessage: string | undefined;
 
   public get isRedirect(): boolean {
     for (const statusCode of Constants.HTTP_STATUS_REDIRECT) {
@@ -117,7 +132,13 @@ export class RestResult {
   }
 
   private getError(): Error | undefined {
-    return this.isError ? new Error(`(${String(this.code)}) ${JSON.stringify(this.body)}`) : undefined;
+    if (!this.isError) {
+      return undefined;
+    }
+    const bodyText = JSON.stringify(this.body);
+    // Include the status text when the body carries more than just the status text
+    const status = this.statusMessage && this.statusMessage !== this.body ? ` ${this.statusMessage}:` : '';
+    return new Error(`(${String(this.code)})${status} ${bodyText}`);
   }
 }
 
@@ -150,10 +171,8 @@ const parseBody = (response: HttpResponse, result: RestResult): void => {
 };
 
 export default class Utils {
-  public static logger: Logger;
   // Tests replace this to fake HTTP calls
   public static httpTransport: HttpTransport = bentTransport;
-  public static isJsonEnabled = false;
   public static ReadFileBase64EncodingOption = { encoding: 'base64' };
 
   public static tempFilesPath = 'Processing_AcuPack_Temp_DoNotUse';
@@ -206,7 +225,6 @@ export default class Utils {
 
     const stats = await Utils.getPathStat(rootPath);
     if (!stats) {
-      // console.log(`WARNING: ${rootPath} not found.`);
       return;
     }
 
@@ -396,15 +414,6 @@ export default class Utils {
     await new Promise((resolve) => setTimeout(resolve, sleepMilliseconds));
   }
 
-  public static getFieldValues(records: any[], fieldName = 'id', mustHaveValue = false): Array<string | null> | undefined{
-    if (records) {
-      const values: Array<string | null> = [];
-      for (const record of records) {
-        values.push(Utils.getFieldValue(record, fieldName, mustHaveValue));
-      }
-      return values;}
-  }
-
   public static getFieldValue(record: any, fieldName = 'id', mustHaveValue = false): string | null{
     if (!record) {
       return null;
@@ -491,14 +500,6 @@ export default class Utils {
     await fs.writeFile(filePath, contents);
   }
 
-  public static chunkRecords(recordsToChunk: any[], chunkSize: number): any[] {
-    const chunk = (arr: any[], size: number): any[] =>
-      Array.from({ length: Math.ceil(arr.length / size) }, (v: any, i: number): any[] =>
-        arr.slice(i * size, i * size + size)
-      );
-    return chunk(recordsToChunk, chunkSize);
-  }
-
   public static async getRestResult(
     action: RestAction,
     url: string,
@@ -510,13 +511,26 @@ export default class Utils {
     if (!action || !url) {
       return;
     }
+    // GET requests never carry a body
+    const body = action === RestAction.GET ? undefined : parameter;
+    const originalOrigin = Utils.getOrigin(url);
     let result: RestResult;
     let tempUrl = url;
-    do {
-      const response = await Utils.httpTransport(action, tempUrl, parameter, headers, validStatusCodes || [200]);
+    let redirects = 0;
+    for (;;) {
+      // Only send the credentials to the origin that was originally requested
+      const requestHeaders = Utils.getOrigin(tempUrl) === originalOrigin ? headers : Utils.stripAuthHeaders(headers);
+      const response = await Utils.httpTransport(action, tempUrl, body, requestHeaders, validStatusCodes || [200]);
       result = Utils.toRestResult(response);
-      tempUrl = result.redirectUrl as string;
-    } while (isFollowRedirects && result.isRedirect);
+      if (!isFollowRedirects || !result.isRedirect || !result.redirectUrl) {
+        break;
+      }
+      if (++redirects > MAX_REDIRECTS) {
+        throw new Error(`Too many redirects (more than ${MAX_REDIRECTS}) while requesting ${url}`);
+      }
+      // The location may be relative
+      tempUrl = Utils.isAbsoluteUrl(result.redirectUrl) ? result.redirectUrl : new URL(result.redirectUrl, tempUrl).toString();
+    }
     return result;
   }
 
@@ -527,7 +541,16 @@ export default class Utils {
 
     if (response.errorMessage !== undefined) {
       result.isError = true;
+      result.statusMessage = response.errorMessage;
       result.body = response.errorMessage;
+      // Keep the error payload (i.e. [{errorCode, message}]) when there is one
+      if (response.body && response.body.length > 0 && !result.isRedirect) {
+        try {
+          parseBody(response, result);
+        } catch {
+          result.body = response.body.toString('utf8');
+        }
+      }
       return result;
     }
     // Do we have content?
@@ -573,8 +596,9 @@ export default class Utils {
       return part;
     };
     let lastChar: string = null as any;
-    for (const ch of delimitedLine) {
-      lastChar = ch;
+    const chars = Array.from(delimitedLine);
+    for (let index = 0; index < chars.length; index++) {
+      lastChar = chars[index];
       if (skipChars.includes(lastChar)) {
         continue;
       }
@@ -590,6 +614,12 @@ export default class Utils {
       }
       // is this part wrapped? (i.e. "this is wrapped, because it has the delimiter")
       if (wrapperChars.includes(lastChar)) {
+        // A doubled wrapper inside a wrapped part is an escaped wrapper (RFC 4180)
+        if (inWrapper && chars[index + 1] === lastChar) {
+          addPart(lastChar);
+          index++;
+          continue;
+        }
         inWrapper = !inWrapper;
         if (part === null) {
           part = '';
@@ -616,8 +646,10 @@ export default class Utils {
 
     let headers: string[] = null as any;
 
+    // Note: records are read line by line, so a quoted field that contains a line break is not supported.
     for await (const line of this.readFileLines(csvFilePath)) {
-      const parts = this.parseDelimitedLine(line, delimiter, wrapperChars);
+      // Excel (and others) write a UTF-8 BOM that would otherwise become part of the first header
+      const parts = this.parseDelimitedLine(headers ? line : line.replace(/^\uFEFF/, ''), delimiter, wrapperChars);
       if (!parts) {
         continue;
       }
@@ -638,14 +670,6 @@ export default class Utils {
     return mime.lookup(filename) as string;
   }
 
-  public static stripANSI(input: string, onlyFirst = false): string {
-    const pattern = [
-      '[\\u001B\\u009B][[\\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]+)*|[a-zA-Z\\d]+(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\u0007)',
-      '(?:(?:\\d{1,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]))',
-    ].join('|');
-    return input.replace(new RegExp(pattern, onlyFirst ? undefined : 'g'), '');
-  }
-
   public static async writeCSVFile(csvFilePath: string, data: any[][], csvOptions: CsvOptions = new DefaultOptions()): Promise<void> {
     if(csvFilePath && data && data.length !== 0) {
       return new Promise((resolve, reject) => {
@@ -662,5 +686,31 @@ export default class Utils {
         });
       });
     }
+  }
+
+  private static isAbsoluteUrl(url: string): boolean {
+    return URL.canParse(url);
+  }
+
+  private static getOrigin(url: string): string {
+    try {
+      return new URL(url).origin;
+    } catch {
+      return url;
+    }
+  }
+
+  // Removes the headers that identify the caller/host (case insensitive)
+  private static stripAuthHeaders(headers: any): any {
+    if (!headers) {
+      return headers;
+    }
+    const stripped: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
+      if (!['authorization', 'host'].includes(key.toLowerCase())) {
+        stripped[key] = value;
+      }
+    }
+    return stripped;
   }
 }

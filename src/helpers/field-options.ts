@@ -13,21 +13,6 @@ export abstract class FieldOptions extends OptionsBase {
     return Promise.resolve();
   }
 
-  public removeExcluded(fields: Field[]): Field[] {
-    if(fields) {
-      if(this.excludeRules) {
-        const included: Field[] = [];
-        for(const field of fields) {
-          if(!this.isExcluded(field)) {
-            included.push(field);
-          }
-        }
-        return included;
-      }
-    }
-    return fields;
-  }
-
   public isExcluded(field: Field): boolean {
     if(field){
       if(this.excludeRules) {

@@ -11,6 +11,7 @@ export default class Scaffold extends CommandBase {
     private static META_XML;
     private static MAX_CLASS_NAME_LENGTH;
     private schemas;
+    private schemaCache;
     static generateObjectApex(schema: DescribeSObjectResult | null, options: ScaffoldOptions | null): Map<string, string> | undefined;
     private static formatValue;
     generateTestSetupCode(simpleName: string, schema: DescribeSObjectResult, options: ScaffoldOptions): any;

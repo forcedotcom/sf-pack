@@ -1,5 +1,4 @@
 import * as xml2js from 'xml2js';
-import { Logger } from '@salesforce/core';
 import { Options as CsvOptions } from 'csv-stringify';
 export declare const NO_CONTENT_CODE = 204;
 export type HttpResponse = {
@@ -13,14 +12,6 @@ export declare class DefaultOptions implements CsvOptions {
     quoted: boolean;
     record_delimiter: string;
 }
-export declare enum LoggerLevel {
-    trace = "trace",
-    debug = "debug",
-    info = "info",
-    warn = "warn",
-    error = "error",
-    fatal = "fatal"
-}
 export declare enum RestAction {
     GET = "GET",
     PUT = "PUT",
@@ -28,6 +19,7 @@ export declare enum RestAction {
     DELETE = "DELETE",
     PATCH = "PATCH"
 }
+export declare const MAX_REDIRECTS = 5;
 export declare const bentTransport: HttpTransport;
 export declare enum IOItem {
     File = "File",
@@ -43,6 +35,7 @@ export declare class RestResult {
     contentType: string | undefined;
     isBinary: boolean;
     headers: any;
+    statusMessage: string | undefined;
     get isRedirect(): boolean;
     get redirectUrl(): string | undefined;
     throw(): Error | void;
@@ -50,9 +43,7 @@ export declare class RestResult {
     private getError;
 }
 export default class Utils {
-    static logger: Logger;
     static httpTransport: HttpTransport;
-    static isJsonEnabled: boolean;
     static ReadFileBase64EncodingOption: {
         encoding: string;
     };
@@ -74,7 +65,6 @@ export default class Utils {
     static selectXPath(xml: string, xPaths: string[]): Map<string, string[] | null> | undefined;
     static deleteFile(filePath: string): Promise<boolean>;
     static sleep(sleepMilliseconds?: number): Promise<void>;
-    static getFieldValues(records: any[], fieldName?: string, mustHaveValue?: boolean): Array<string | null> | undefined;
     static getFieldValue(record: any, fieldName?: string, mustHaveValue?: boolean): string | null;
     static unmaskEmail(email: string, mask?: string): string | undefined;
     static writeObjectToXml(metadata: any, xmlOptions?: xml2js.BuilderOptions): string | undefined;
@@ -84,13 +74,14 @@ export default class Utils {
     static setCwd(newCwdPath: string): string | undefined;
     static deleteDirectory(dirPath: string, recursive?: boolean): Promise<boolean>;
     static writeFile(filePath: string, contents: any): Promise<void>;
-    static chunkRecords(recordsToChunk: any[], chunkSize: number): any[];
     static getRestResult(action: RestAction, url: string, parameter?: any, headers?: any, validStatusCodes?: number[], isFollowRedirects?: boolean): Promise<RestResult | undefined>;
     static toRestResult(response: HttpResponse): RestResult;
     static normalizePath(filePath: string): string;
     static parseDelimitedLine(delimitedLine: string, delimiter?: string, wrapperChars?: string[], skipChars?: string[]): string[] | undefined;
     static parseCSVFile(csvFilePath: string, delimiter?: string, wrapperChars?: string[]): AsyncGenerator<any, void, void>;
     static getMIMEType(filename: string): string;
-    static stripANSI(input: string, onlyFirst?: boolean): string;
     static writeCSVFile(csvFilePath: string, data: any[][], csvOptions?: CsvOptions): Promise<void>;
+    private static isAbsoluteUrl;
+    private static getOrigin;
+    private static stripAuthHeaders;
 }

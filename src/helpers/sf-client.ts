@@ -88,16 +88,6 @@ export class SfClient {
     };
   }
 
-  public async getInstanceUrl(forceRefresh: boolean): Promise<string> {
-    await this.initialize(forceRefresh);
-    // initialize always sets the instance url (or throws)
-    return this.instanceUrl as string;
-  }
-
-  public setApiVersion(apiVersion: number): void {
-    this.apiVersion = apiVersion.toString();
-  }
-
   public async *getMetadataSchemas(apiKind: ApiKind = ApiKind.DEFAULT): AsyncGenerator<any, void, void> {
     const result = await this.doInternal(RestAction.GET, null, null, apiKind);
     if (result.isError) {
@@ -106,17 +96,6 @@ export class SfClient {
     for await (const metaDataType of result.body.sobjects) {
       yield metaDataType;
     }
-  }
-
-  public async getMetadataSchema(metaDataType: string, apiKind: ApiKind = ApiKind.DEFAULT): Promise<RestResult> {
-    if (!metaDataType) {
-      throw new Error('metadataType parameter is required.');
-    }
-    const result = await this.doInternal(RestAction.GET, metaDataType, null, apiKind);
-    if (result.isError) {
-      result.throw();
-    }
-    return result;
   }
 
   public async getById(metaDataType: string, id: string, apiKind: ApiKind = ApiKind.DEFAULT): Promise<RestResult> {
@@ -171,27 +150,6 @@ export class SfClient {
       }
       yield result;
     }
-  }
-
-  public async updateByRecord(
-    metaDataType: string,
-    record: any,
-    recordIdField: string = SfClient.defaultIdField,
-    apiKind: ApiKind = ApiKind.DEFAULT
-  ): Promise<RestResult> {
-    if (!metaDataType) {
-      throw new Error('metadataType parameter is required.');
-    }
-    if (!record) {
-      throw new Error('record parameter is required.');
-    }
-    const result = await this.doInternalById(RestAction.PATCH, metaDataType, record, recordIdField, apiKind, [
-      NO_CONTENT_CODE,
-    ]);
-    if (result.isError) {
-      result.throw();
-    }
-    return result;
   }
 
   public async *updateByRecords(
@@ -366,16 +324,6 @@ export class SfClient {
       this.apiVersion = await this.getMaxApiVersion();
     }
     const uri = `${String(this.instanceUrl)}/services/data/v${this.apiVersion}/${apiKind}`;
-    // switch (apiKind) {
-    //   case ApiKind.TOOLING:
-    //   case ApiKind.COMPOSITE:
-    //   case ApiKind.BULK_QUERY:
-    //   case ApiKind.BULK_INGEST:
-    //     uri += apiKind + '/';
-    //     break;
-    //   default:
-    //     break;
-    // }
     return uri;
   }
 
@@ -431,13 +379,16 @@ export class SfClient {
     validStatusCodes?: number[]
   ): Promise<RestResult> {
     let id: string | null = null;
+    let body = record;
     if (apiKind !== ApiKind.COMPOSITE && record) {
       id = Utils.getFieldValue(record, recordIdField, true);
-      // Delete the id field as SFDC API returns BAD_REQUEST if the object has an ID
-      delete record[recordIdField];
+      // Remove the id field from the request body as SFDC API returns BAD_REQUEST if the object has an ID.
+      // Use a copy so the caller's record keeps its id.
+      body = { ...record };
+      delete body[recordIdField];
     }
     const uri = await this.getUri(metaDataType, id, apiKind);
-    const result = await this.handleResponse(action, uri, record, validStatusCodes);
+    const result = await this.handleResponse(action, uri, body, validStatusCodes);
     result.id = id;
     return result;
   }

@@ -7,7 +7,6 @@ export default class Report extends CommandBase {
   public static defaultJobStatusWaitMax = -1;
   public static description = CommandBase.messages.getMessage('apex.coverage.report.commandDescription');
   public static defaultReportPath = 'CodeCoverageReport-{ORG}.xlsx';
-  // public static testLevels = ['RunLocalTests', 'RunAllTestsInOrg', 'RunSpecifiedTests'];
   public static examples = [
     `$ sf apex coverage report -u myOrgAlias -r myCodeCoverageReport.xlsx
     Pulls the Code Coverage metrics from myOrgAlias and generates a CodeCoverageReport-myOrgAlias.xlsx report.`,

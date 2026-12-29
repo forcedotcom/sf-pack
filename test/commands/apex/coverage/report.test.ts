@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import { readFile, utils } from 'xlsx';
@@ -34,9 +33,13 @@ const failureRow = {
 };
 
 describe('apex coverage report Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('apex-coverage-report');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
-  const reportPath = path.join(Setup.tmpPath, 'coverage-report-test.xlsx');
+  const reportPath = Setup.suiteTmp('apex-coverage-report', 'report.xlsx');
 
   const sheet = (name: string): string[][] => {
     const wb = readFile(reportPath);
@@ -44,7 +47,7 @@ describe('apex coverage report Tests', () => {
   };
 
   beforeEach(async () => {
-    await fs.mkdir(Setup.tmpPath, { recursive: true });
+    await fs.mkdir(Setup.suiteTmp('apex-coverage-report'), { recursive: true });
     await fs.rm(reportPath, { force: true });
     mockOrg = new MockOrg($$);
     await mockOrg.init();
@@ -144,6 +147,7 @@ describe('apex coverage report Tests', () => {
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.deep.equal(['3 Apex Test(s) are still executing - please try again later.']);
+    expect(logs).to.include('Checking for pending tests...');
     expect(logs).to.not.include('Getting Code Coverage Report Data.');
     expect(await fs.stat(reportPath).catch(() => null)).to.equal(null);
   });

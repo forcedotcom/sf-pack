@@ -2,16 +2,21 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import FilePost from '../../../../src/commands/api/file/post.js';
-import Utils, { RestAction } from '../../../../src/helpers/utils.js';
+import Utils, { RestAction, RestResult } from '../../../../src/helpers/utils.js';
 import Constants from '../../../../src/helpers/constants.js';
+import { SfClient } from '../../../../src/helpers/sf-client.js';
 import Setup from '../../../helpers/setup.js';
 import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
 import { runCommand } from '../../../helpers/command-test.js';
 
-describe('api file post Tests', () => {
+describe('api file post Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('api-file-post');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
-  const dir = path.join(Setup.tmpPath, 'api-file-post-test');
+  const dir = Setup.suiteTmp('api-file-post');
   const csvPath = path.join(dir, 'records.csv');
   const file1 = path.join(dir, 'one.txt');
   const file2 = path.join(dir, 'two.txt');
@@ -156,6 +161,42 @@ describe('api file post Tests', () => {
     const post = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
     expect(post!.url).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/`);
     expect(JSON.stringify(post!.headers)).to.include('multipart/form-data');
+  });
+
+  it('does not put VersionData in the multipart record and reads the file only for the binary part', async () => {
+    await fs.writeFile(csvPath, `PathOnClient,VersionData,Title\none.txt,${file1},One\n`);
+    $$.SANDBOX.stub(Utils, 'getPathStat').resolves({ size: Constants.CONTENT_VERSION_MAX_SIZE + 1 });
+    const readSpy = $$.SANDBOX.spy(Utils, 'readFile');
+    const multipart = $$.SANDBOX.stub(SfClient.prototype, 'postObjectMultipart').callsFake(() => {
+      const result = new RestResult();
+      result.id = '068000000000098AAA';
+      return Promise.resolve(result);
+    });
+
+    const { logs, exitCode } = await runCommand(FilePost, ['-r', csvPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include('(1) wrote: 068000000000098AAA');
+    expect(multipart.calledOnce).to.be.true;
+    const [objectName, record, fileName, filePath] = multipart.firstCall.args;
+    expect(objectName).to.equal('ContentVersion');
+    expect(record).to.deep.equal({ PathOnClient: 'one.txt', Title: 'One' });
+    expect(record).to.not.have.property('VersionData');
+    expect(fileName).to.equal('one.txt');
+    expect(filePath).to.equal(file1);
+    // no base64 read of the file
+    expect(readSpy.getCalls().some((c) => c.args[0] === file1)).to.be.false;
+  });
+
+  it('reads the file only once for a regular insert', async () => {
+    await fs.writeFile(csvPath, `PathOnClient,VersionData\none.txt,${file1}\n`);
+    insertOk();
+    const readSpy = $$.SANDBOX.spy(Utils, 'readFile');
+
+    const { exitCode } = await runCommand(FilePost, ['-r', csvPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(readSpy.getCalls().filter((c) => c.args[0] === file1)).to.have.length(1);
   });
 
   it('reports a failed multipart POST', async () => {

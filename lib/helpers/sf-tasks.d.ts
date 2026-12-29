@@ -1,4 +1,4 @@
-import { DescribeMetadataObject, FileProperties } from '@jsforce/jsforce-node/lib/api/metadata.js';
+import { DescribeMetadataObject, ListMetadataQuery, FileProperties } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import { Connection, Org, AuthFields } from '@salesforce/core';
 import { RestResult } from './utils.js';
@@ -13,12 +13,10 @@ export declare class SfJobInfo {
     maxStatusCount: number;
     jobKind: ApiKind;
     constructor();
-    static fromRestResult(result: RestResult): SfJobInfo | null;
-    static fromResults(results: any): SfJobInfo | null;
     isDone(): boolean;
 }
 export declare class SfTasks {
-    static defaultMetaTypes: string[];
+    protected static readonly MAX_LIST_QUERIES = 3;
     protected static proFolderPaths: Map<string, string> | null;
     static describeMetadata(org: Org): Promise<DescribeMetadataObject[] | null>;
     static getTypesForPackage(org: Org, describeMetadatas: Set<any>, namespaces?: Set<string> | null): AsyncGenerator<any, void, void>;
@@ -29,15 +27,12 @@ export declare class SfTasks {
     static getBulkJobStatus(org: Org, jobInfo: SfJobInfo): Promise<SfJobInfo | null>;
     static waitForJob(org: Org, jobInfo: SfJobInfo, maxWaitSeconds?: number, sleepMilliseconds?: number): AsyncGenerator<SfJobInfo, SfJobInfo | null, void>;
     static getOrgInfo(org: Org): Promise<AuthFields | null>;
-    static getMapFromSourceTrackingStatus(sourceTrackingStatues: any[]): any;
-    static getConfigValue(configName: string): Promise<string>;
-    static getMaxQueryLimit(): Promise<number>;
-    static getDefaultOrgAlias(): Promise<string>;
-    static getUnsupportedMetadataTypesFromReport(reportTypes: Record<string, any> | null | undefined): string[];
-    static getUnsupportedMetadataTypes(): Promise<string[]>;
     static getConnection(username: string): Promise<Connection | null>;
-    static executeAnonymousBlock(org: Org, apex: string): Promise<RestResult | null>;
-    static getOrgLimits(org: Org): Promise<RestResult | null>;
+    /**
+     * Lists metadata for any number of queries, batching them into the Metadata API limit
+     * of 3 queries per list call. Results are returned in query order.
+     */
+    protected static listMetadataQueries(org: Org, queries: ListMetadataQuery[], namespaces?: Set<string> | null): Promise<FileProperties[]>;
     private static getFolderSOQLData;
     private static getFolderFullPath;
 }

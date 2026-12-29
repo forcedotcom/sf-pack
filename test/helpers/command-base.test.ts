@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect } from 'chai';
 import { Config } from '@oclif/core';
-import { Org, Connection } from '@salesforce/core';
+import { Org, Connection, SfError } from '@salesforce/core';
 import { Ux } from '@salesforce/sf-plugins-core';
 import { ConditionalError, CommandBase } from '../../src/helpers/command-base.js';
 import Utils from '../../src/helpers/utils.js';
@@ -49,14 +49,26 @@ export class TestCommand extends CommandBase {
   }
 }
 
+export class FailingCommand extends CommandBase {
+  public constructor(private readonly failure: unknown, argv: string[] = []) {
+    super(argv, new Config(null as unknown as ConstructorParameters<typeof Config>[0]));
+  }
+
+  protected runInternal(): Promise<void> {
+    // The failure is deliberately not always an Error
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    return Promise.reject(this.failure);
+  }
+}
+
 describe('ConditionalError Tests', () => {
   it('Can handle nulls', () => {
     const error = new ConditionalError(null as unknown as string, null as unknown as boolean);
-    expect(error).to.not.be.null;
+    expect(error).to.be.instanceOf(ConditionalError);
   });
   it('Can create instance', () => {
     const error = new ConditionalError('test error', true);
-    expect(error).to.not.be.null;
+    expect(error).to.be.instanceOf(ConditionalError);
     expect(error.message).equals('test error');
     expect(error.isRethrown).equals(true);
   });
@@ -73,24 +85,24 @@ describe('CommandBase', () => {
   });
 
   it('Can create instance', () => {
-    expect(command).to.not.be.null;
-    expect(command.testConnection).to.not.be.null;
-    expect(command.testOrg).to.not.be.null;
-    expect(command.testOrgAlias).to.not.be.null;
-    expect(command.testOrgId).to.not.be.null;
-    expect(command.testUX).to.not.be.null;
+    expect(command).to.be.instanceOf(TestCommand);
+    expect(command.testConnection).to.exist;
+    expect(command.testOrg).to.exist;
+    expect(command.testOrgAlias).to.exist;
+    expect(command.testOrgId).to.exist;
+    expect(command.testUX).to.exist;
   });
 
   it('Can raiseError Handle Nulls', () => {
     const error: ConditionalError = command.testRaiseError();
-    expect(error).to.not.be.null;
+    expect(error).to.be.instanceOf(ConditionalError);
     expect(error.message).equals('');
     expect(error.isRethrown).equals(false);
   });
 
   it('Can raiseError', () => {
     const error: ConditionalError = command.testRaiseError('test error');
-    expect(error).to.not.be.null;
+    expect(error).to.be.instanceOf(ConditionalError);
     expect(error.message).equals('test error');
     expect(error.isRethrown).equals(false);
   });
@@ -160,17 +172,89 @@ describe('CommandBase', () => {
   });
 });
 
+describe('CommandBase failures', () => {
+  const $$ = new MockTestContext();
+  let savedExitCode: typeof process.exitCode;
+
+  beforeEach(() => {
+    savedExitCode = process.exitCode;
+    process.exitCode = undefined;
+  });
+
+  afterEach(() => {
+    process.exitCode = savedExitCode;
+  });
+
+  it('warns, logs Done and sets exitCode 1 without --json', async () => {
+    const command = new FailingCommand(new Error('it broke'));
+    const warn = $$.SANDBOX.stub(command, 'warn');
+    const log = $$.SANDBOX.stub(command, 'log');
+    await command.run();
+    expect(warn.args.map((a) => a[0])).to.deep.equal(['it broke']);
+    expect(log.args.map((a) => a[0])).to.include('Done.');
+    expect(process.exitCode).to.equal(1);
+  });
+
+  it('reports a failure as an SfError with exit code 1 with --json', async () => {
+    const original = new Error('it broke');
+    const command = new FailingCommand(original, ['--json']);
+    expect(command.jsonEnabled()).to.be.true;
+    let error: SfError | undefined;
+    try {
+      await command.run();
+    } catch (err) {
+      error = err as SfError;
+    }
+    expect(error).to.be.instanceOf(SfError);
+    expect(error!.message).to.equal('it broke');
+    expect(error!.exitCode).to.equal(1);
+    expect(error!.cause).to.equal(original);
+    expect(process.exitCode).to.equal(1);
+  });
+
+  it('keeps the error name and handles ConditionalErrors and non-errors with --json', async () => {
+    let error: SfError | undefined;
+    try {
+      await new FailingCommand(new TestError('custom'), ['--json']).run();
+    } catch (err) {
+      error = err as SfError;
+    }
+    expect(error!.name).to.equal('CommandError');
+
+    try {
+      await new FailingCommand(new ConditionalError('conditional'), ['--json']).run();
+    } catch (err) {
+      error = err as SfError;
+    }
+    expect(error!.message).to.equal('conditional');
+    expect(error!.exitCode).to.equal(1);
+
+    try {
+      await new FailingCommand('plain', ['--json']).run();
+    } catch (err) {
+      error = err as SfError;
+    }
+    expect(error!.message).to.equal('Error: "plain"');
+    expect(error!.exitCode).to.equal(1);
+  });
+
+  it('does not throw on success with --json', async () => {
+    const command = new TestCommand(['--json'], new Config(null as unknown as ConstructorParameters<typeof Config>[0]));
+    await command.run();
+    expect(process.exitCode).to.equal(0);
+  });
+});
+
 describe('readIdsFromFlagOrFile Tests', function () {
   const ID = '068r0000003slVtAAI';
-  const idsTxtPath = path.join(Setup.testFilesPath ,'ids.txt');
-  const idsCsvPath = path.join(Setup.testFilesPath ,'ids.csv');
+  const idsTxtPath = Setup.suiteTmp('command-base', 'ids.txt');
+  const idsCsvPath = Setup.suiteTmp('command-base', 'ids.csv');
 
   const ids = `${ID}, ${ID}, ${ID} , ${ID} ,,,${ID}`;
 
   async function cleanUp(): Promise<boolean> {
     try {
-      await Utils.deleteFile(idsTxtPath);
-      await Utils.deleteFile(idsCsvPath);
+      await Setup.removeSuiteTmp('command-base');
       return true;
     } catch (err) {
       // eslint-disable-next-line no-console
@@ -181,6 +265,7 @@ describe('readIdsFromFlagOrFile Tests', function () {
 
   beforeEach(async () => {
     await cleanUp();
+    await Utils.mkDirPath(Setup.suiteTmp('command-base'));
     await Utils.copyFile(path.join(Setup.testFilesPath, 'ids.save.txt'), idsTxtPath);
     await Utils.copyFile(path.join(Setup.testFilesPath, 'ids.save.csv'), idsCsvPath);
   });

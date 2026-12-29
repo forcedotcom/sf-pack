@@ -13,7 +13,21 @@ import SchemaOptions from '../../helpers/schema-options.js';
 import { SfQuery } from '../../helpers/sf-query.js';
 import Constants from '../../helpers/constants.js';
 
+type FieldDefinitionResult = { map?: Map<string, any>; error?: Error };
+
+type TypeResult = {
+  describeFailed: boolean;
+  describeError?: unknown;
+  schema?: DescribeSObjectResult | null;
+  // keyed by output sheet name
+  fieldDefinitions: Map<string, FieldDefinitionResult>;
+};
+
+const DESCRIBE_CONCURRENCY = 5;
+const IN_CHUNK_SIZE = 200;
+
 export default class Dictionary extends CommandBase {
+
   public static description = CommandBase.messages.getMessage('schema.dictionary.commandDescription');
 
   public static defaultReportPath = 'DataDictionary-{ORG}.xlsx';
@@ -68,7 +82,6 @@ export default class Dictionary extends CommandBase {
     const schemaTmpFile = `schema-${this.orgAlias as string}.tmp`;
 
     const sortedTypeNames = await this.getSortedTypeNames(flags.namespaces as string);
-    // sortedTypeNames = ['Account', 'Case', 'Lead'];
 
     // Create for writing - truncates if exists
     const fileStream = createWriteStream(schemaTmpFile, { flags: 'w' });
@@ -81,21 +94,35 @@ export default class Dictionary extends CommandBase {
     let counter = 0;
     const schemas = new Set<string>();
     const validationRuleName = 'validationRules';
+
+    // Describe (and EntityDefinition/FieldDefinition lookups) run ahead with bounded concurrency, but the results are
+    // consumed (logged and written) strictly in the original order.
+    const needsEntityDefinition = Array.from(this.options.outputDefMap.keys()).some(
+      (name) => name !== validationRuleName && this.options.getEntityDefinitionFields(name).length > 0
+    );
+    const durableIds = needsEntityDefinition ? this.getDurableIds(sortedTypeNames) : null;
+    const typeResults: Array<Promise<TypeResult>> = [];
+    const startTypes = (upTo: number): void => {
+      while (typeResults.length <= upTo && typeResults.length < sortedTypeNames.length) {
+        typeResults.push(this.gatherType(sortedTypeNames[typeResults.length], durableIds, validationRuleName));
+      }
+    };
+
     for (const metaDataType of sortedTypeNames) {
+      startTypes(counter + DESCRIBE_CONCURRENCY - 1);
+      const typeResult = await typeResults[counter];
       this.UX.log(`Gathering (${++counter}/${sortedTypeNames.length}) ${metaDataType} schema...`);
       try {
-        // const schema: DescribeSObjectResult = await SfTasks.describeObject(this.org, metaDataType);
-        let schema: DescribeSObjectResult | null = null;
-        try{
-          schema = await SfTasks.describeObject(this.requiredOrg, metaDataType);
-        } catch (err) {
+        if (typeResult.describeFailed) {
           if (!schemas.has(metaDataType)) {
             schemas.add(metaDataType);
             fileStream.write(`*${this.options.outputDefMap.keys().next().value as string}${Constants.EOL}`);
+            const err = typeResult.describeError;
             fileStream.write(`${JSON.stringify([metaDataType, `ERROR: ${err instanceof Error ? err.message : String(err)}`])}${Constants.EOL}`);
           }
           continue;
         }
+        const schema = typeResult.schema ?? null;
         if (!schema) {
           throw new Error(`Unable to describe ${metaDataType}`);
         }
@@ -135,7 +162,7 @@ export default class Dictionary extends CommandBase {
 
           // Query for Entity & Field Definition
           const entityDefinitionFields = this.options.getEntityDefinitionFields(name);
-          const fieldDefinitionMap = await this.entityDefinitionValues(metaDataType, entityDefinitionFields);
+          const fieldDefinitionMap = this.fieldDefinitionResult(typeResult, name, entityDefinitionFields);
           for (const [fieldName, row] of schemaRows) {
             const fieldDefinitionRecord = fieldDefinitionMap.get(fieldName);
             if (fieldDefinitionRecord != null && outputDefs) {
@@ -164,7 +191,6 @@ export default class Dictionary extends CommandBase {
       const defMap = this.options.getDefinitionMap(validationRuleName);
       const headerRow: string[] = Array.from(defMap.keys());
 
-      // fileStream.write(`${JSON.stringify(headerRow)}${Constants.EOL}`);
 
       const vrs = await SfQuery.getValidationRules(this.requiredOrg, true);
       if (!vrs) {
@@ -277,20 +303,98 @@ export default class Dictionary extends CommandBase {
     return Utils.sortArray(Array.from(typeNames)) as string[];
   }
 
-  private async entityDefinitionValues(sObjectName: string, fieldNames: string[]): Promise<Map<string, any>> {
+  // Gets the DurableId of each type with one EntityDefinition query per chunk of type names.
+  private async getDurableIds(typeNames: string[]): Promise<Map<string, string> | Error> {
+    const durableIds = new Map<string, string>();
+    try {
+      for (let i = 0; i < typeNames.length; i += IN_CHUNK_SIZE) {
+        const chunk = typeNames.slice(i, i + IN_CHUNK_SIZE);
+        const records = await SfQuery.queryOrg(
+          this.requiredOrg,
+          `SELECT QualifiedApiName, DurableId FROM EntityDefinition WHERE QualifiedApiName ${SfQuery.getInClause(chunk) as string}`
+        );
+        for (const record of records) {
+          durableIds.set(String(record.QualifiedApiName), record.DurableId as string);
+        }
+      }
+    } catch (err) {
+      return err instanceof Error ? err : new Error(String(err));
+    }
+    return durableIds;
+  }
+
+  // Describes a type and (when needed) queries its FieldDefinitions. Never rejects.
+  private async gatherType(
+    metaDataType: string,
+    durableIds: Promise<Map<string, string> | Error> | null,
+    validationRuleName: string
+  ): Promise<TypeResult> {
+    const result: TypeResult = { describeFailed: false, fieldDefinitions: new Map() };
+    try {
+      result.schema = await SfTasks.describeObject(this.requiredOrg, metaDataType);
+    } catch (err) {
+      result.describeFailed = true;
+      result.describeError = err;
+      return result;
+    }
+    if (!result.schema || !durableIds) {
+      return result;
+    }
+    for (const name of this.options.outputDefMap.keys()) {
+      if (name === validationRuleName) {
+        continue;
+      }
+      const entityDefinitionFields = this.options.getEntityDefinitionFields(name);
+      if (entityDefinitionFields.length === 0 || !(result.schema as unknown as Record<string, unknown>)[name]) {
+        continue;
+      }
+      try {
+        const ids = await durableIds;
+        if (ids instanceof Error) {
+          throw ids;
+        }
+        result.fieldDefinitions.set(name, {
+          map: await this.entityDefinitionValues(metaDataType, ids.get(metaDataType), entityDefinitionFields),
+        });
+      } catch (err) {
+        result.fieldDefinitions.set(name, { error: err instanceof Error ? err : new Error(String(err)) });
+      }
+    }
+    return result;
+  }
+
+  private fieldDefinitionResult(
+    typeResult: TypeResult,
+    name: string,
+    entityDefinitionFields: string[]
+  ): Map<string, any> {
+    if (entityDefinitionFields.length === 0) {
+      return new Map<string, any>();
+    }
+    const result = typeResult.fieldDefinitions.get(name);
+    if (result?.error) {
+      throw result.error;
+    }
+    return result?.map ?? new Map<string, any>();
+  }
+
+  private async entityDefinitionValues(
+    sObjectName: string,
+    durableId: string | undefined,
+    fieldNames: string[]
+  ): Promise<Map<string, any>> {
     const valueMap = new Map<string, any>();
     if (!sObjectName || !fieldNames || fieldNames.length === 0) {
       return valueMap;
     }
+    if (!durableId) {
+      throw new Error("Cannot read properties of undefined (reading 'DurableId')");
+    }
 
-    let query = `SELECT DurableID FROM EntityDefinition WHERE QualifiedApiName='${sObjectName}'`;
-    let records = await SfQuery.queryOrg(this.requiredOrg, query);
-    const durableId: string = records[0].DurableId;
-
-    query = `SELECT QualifiedApiName,${fieldNames.join(
+    const query = `SELECT QualifiedApiName,${fieldNames.join(
       ','
-    )} FROM FieldDefinition where EntityDefinition.DurableID='${durableId}' ORDER BY QualifiedApiName`;
-    records = await SfQuery.queryOrg(this.requiredOrg, query);
+    )} FROM FieldDefinition where EntityDefinition.DurableID=${SfQuery.quote(durableId)} ORDER BY QualifiedApiName`;
+    const records = await SfQuery.queryOrg(this.requiredOrg, query);
 
     for (const record of records) {
       valueMap.set(record.QualifiedApiName as string, record);

@@ -54,9 +54,7 @@ export default class Usage extends CommandBase {
     // CustomFields for standard SF objects must be queried by Object Name
     // CustomFields for Custom SF objects must be queried by Object Id
     if (customObjects.length > 0) {
-      const query = `SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName IN ('${customObjects.join(
-        "','"
-      )}')`;
+      const query = `SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName ${SfQuery.getInClause(customObjects) as string}`;
       const results = await SfQuery.queryOrg(this.requiredOrg, query, true);
       const foundNames = new Set<string>();
       for (const result of results) {
@@ -84,7 +82,7 @@ export default class Usage extends CommandBase {
     const workbookMap = new Map<string, string[][]>();
 
     for (const nameOrId of usageObjectNames.keys()) {
-      let query = `SELECT Id, DeveloperName FROM CustomField WHERE TableEnumOrId = '${nameOrId}'`;
+      let query = `SELECT Id, DeveloperName FROM CustomField WHERE TableEnumOrId = ${SfQuery.quote(nameOrId)}`;
       const fieldMap = new Map<string, string>();
       for (const result of await SfQuery.queryOrg(this.requiredOrg, query, true)) {
         fieldMap.set(result.Id as string, result.DeveloperName as string);
@@ -93,7 +91,7 @@ export default class Usage extends CommandBase {
           SELECT RefMetadataComponentName, MetadataComponentType, MetadataComponentName
           FROM MetadataComponentDependency
           WHERE 
-            RefMetadataComponentId IN ('${Array.from(fieldMap.keys()).join("','")}') AND 
+            RefMetadataComponentId ${SfQuery.getInClause(Array.from(fieldMap.keys())) as string} AND 
             RefMetadataComponentType = 'CustomField'
           ORDER By RefMetadataComponentName`;
 

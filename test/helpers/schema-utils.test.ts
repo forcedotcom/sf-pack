@@ -1,3 +1,4 @@
+import * as vm from 'node:vm';
 import { expect } from 'chai';
 import { OptionsFactory } from '../../src/helpers/options-factory.js';
 import SchemaOptions from '../../src/helpers/schema-options.js';
@@ -132,13 +133,13 @@ describe('SchemaUtils Tests', () => {
       testOptions.excludeFieldIfTrueFilter = '';
       for (const [name, outputDefs] of testOptions.outputDefMap) {
         const collection: any[] = (schema as Record<string, any>)[name];
-        expect(collection).to.not.be.null;
+        expect(collection).to.be.an('array');
 
         const code = testOptions.getDynamicCode(name);
-        expect(code).to.not.be.null;
+        expect(code).to.be.a('string').that.is.not.empty;
 
         for (const row of SchemaUtils.getDynamicSchemaData(schema, code, collection)) {
-          expect(row).is.not.null;
+          expect(row).to.be.an('array');
           expect(row.length).equals(outputDefs.length);
         }
       }
@@ -149,7 +150,7 @@ describe('SchemaUtils Tests', () => {
       const outputDefs = testOptions.outputDefMap.get('fields');
       const code = testOptions.getDynamicCode('fields');
       for (const row of SchemaUtils.getDynamicSchemaData(schema, code, schema.fields)) {
-        expect(row).is.not.null;
+        expect(row).to.be.an('array');
         if (row.length !== 0) {
           expect(row.length).equals(outputDefs!.length);
           rows.push(row);
@@ -157,10 +158,35 @@ describe('SchemaUtils Tests', () => {
       }
       expect(rows.length).equals(schema.fields.length - 1);
     });
+    it('Produces the same rows as evaluating each row in a new context', () => {
+      const code = testOptions.getDynamicCode('fields');
+      const rows = Array.from(SchemaUtils.getDynamicSchemaData(schema, code, schema.fields));
+      expect(rows).to.have.length(schema.fields.length);
+      const expected = schema.fields.map((field) =>
+        vm.runInNewContext(code, {
+          schema,
+          ctx: field,
+          getPicklistValues: (fld: any) =>
+            (fld.picklistValues ?? []).map((p: any) => `${p.active ? '' : '(-)'}${p.value as string}`),
+          getPicklistDefaultValue: (fld: any) =>
+            (fld.picklistValues ?? []).find((p: any) => p.active && p.defaultValue)?.value,
+        })
+      );
+      expect(JSON.stringify(rows)).to.equal(JSON.stringify(expected));
+      expect(rows[0]).to.deep.include.members(['Field0', 'PL1,PL2', 'PL1']);
+      expect(rows[1]).to.deep.include.members(['Field1', 'PL1,PL2', 'PL1']);
+    });
+    it('Does not leak the per-row variable between calls', () => {
+      const code = `[${SchemaUtils.CONTEXT_FIELD}.name]`;
+      const first = Array.from(SchemaUtils.getDynamicSchemaData(schema, code, [{ name: 'a' }, { name: 'b' }]));
+      const second = Array.from(SchemaUtils.getDynamicSchemaData(schema, code, [{ name: 'c' }]));
+      expect(JSON.stringify(first)).to.equal('[["a"],["b"]]');
+      expect(JSON.stringify(second)).to.equal('[["c"]]');
+    });
     it('Get Schema name from file', async () => {
       let count = 0;
       for await (const fileName of Utils.getFiles(Setup.sourceForceAppRoot, true)) {
-        expect(SchemaUtils.getMetadataBaseName(fileName)).to.not.be.null;
+        expect(SchemaUtils.getMetadataBaseName(fileName)).to.be.a('string').that.is.not.empty;
         count++;
       }
       expect(count).to.be.greaterThan(0);

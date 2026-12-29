@@ -14,5 +14,8 @@ export default class Dictionary extends CommandBase {
     protected runInternal(): Promise<void>;
     private writeDictionary;
     private getSortedTypeNames;
+    private getDurableIds;
+    private gatherType;
+    private fieldDefinitionResult;
     private entityDefinitionValues;
 }
