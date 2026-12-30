@@ -151,7 +151,7 @@ EXAMPLES
       Creates a report UserAccess-myOrgAlias.xlsx on User access to the specified Apps based on PermissionSets and Profiles.
 ```
 
-_See code: [src/commands/admin/user/access.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/admin/user/access.ts)_
+_See code: [src/commands/admin/user/access.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/admin/user/access.ts)_
 
 ## `sf admin user unmask`
 
@@ -186,7 +186,7 @@ EXAMPLES
       Removes the .invalid extension from the email address associated to the list of users in the specified options file in the specified Org.
 ```
 
-_See code: [src/commands/admin/user/unmask.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/admin/user/unmask.ts)_
+_See code: [src/commands/admin/user/unmask.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/admin/user/unmask.ts)_
 
 ## `sf admin workspace delete`
 
@@ -217,7 +217,7 @@ EXAMPLES
       Deletes the Developer Console IDEWorkspace objects for the specified list of users (-l).
 ```
 
-_See code: [src/commands/admin/workspace/delete.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/admin/workspace/delete.ts)_
+_See code: [src/commands/admin/workspace/delete.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/admin/workspace/delete.ts)_
 
 ## `sf apex coverage clear`
 
@@ -247,7 +247,7 @@ EXAMPLES
       Deletes the existing instances of ApexCodeCoverageAggregate from the specific Org.
 ```
 
-_See code: [src/commands/apex/coverage/clear.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/apex/coverage/clear.ts)_
+_See code: [src/commands/apex/coverage/clear.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/coverage/clear.ts)_
 
 ## `sf apex coverage execute`
 
@@ -284,7 +284,7 @@ EXAMPLES
       Enqueues Apex Tests to be run in myOrgAlias with Code Coverage metrics and returns immediately.
 ```
 
-_See code: [src/commands/apex/coverage/execute.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/apex/coverage/execute.ts)_
+_See code: [src/commands/apex/coverage/execute.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/coverage/execute.ts)_
 
 ## `sf apex coverage report`
 
@@ -314,7 +314,7 @@ EXAMPLES
       Pulls the Code Coverage metrics from myOrgAlias and generates a CodeCoverageReport-myOrgAlias.xlsx report.
 ```
 
-_See code: [src/commands/apex/coverage/report.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/apex/coverage/report.ts)_
+_See code: [src/commands/apex/coverage/report.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/coverage/report.ts)_
 
 ## `sf apex scaffold`
 
@@ -348,7 +348,7 @@ EXAMPLES
       Generates Apex test classes (and cls-meta files) for specified CustomObjects. The specified options file is used.
 ```
 
-_See code: [src/commands/apex/scaffold.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/apex/scaffold.ts)_
+_See code: [src/commands/apex/scaffold.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/scaffold.ts)_
 
 ## `sf api eventlog`
 
@@ -379,7 +379,7 @@ EXAMPLES
       Retrieves the EventLog files from the default Org for the option specified in the options/eventlog-options.json file.
 ```
 
-_See code: [src/commands/api/eventlog.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/api/eventlog.ts)_
+_See code: [src/commands/api/eventlog.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/eventlog.ts)_
 
 ## `sf api file get`
 
@@ -422,7 +422,7 @@ EXAMPLES
   NOTE: the attachments.csv file must have an Id column
 ```
 
-_See code: [src/commands/api/file/get.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/api/file/get.ts)_
+_See code: [src/commands/api/file/get.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/file/get.ts)_
 
 ## `sf api file post`
 
@@ -466,7 +466,7 @@ EXAMPLES
       Uploads the Attachment records defined in Attachment.csv.
 ```
 
-_See code: [src/commands/api/file/post.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/api/file/post.ts)_
+_See code: [src/commands/api/file/post.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/file/post.ts)_
 
 ## `sf api get`
 
@@ -510,7 +510,7 @@ EXAMPLES
   NOTE: Not all metadata types support field data access.
 ```
 
-_See code: [src/commands/api/get.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/api/get.ts)_
+_See code: [src/commands/api/get.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/get.ts)_
 
 ## `sf api query`
 
@@ -538,7 +538,7 @@ EXAMPLES
       Performs the specified SOQL query against the query API endpoint and writes the JSON result to the console.
 ```
 
-_See code: [src/commands/api/query.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/api/query.ts)_
+_See code: [src/commands/api/query.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/query.ts)_
 
 ## `sf package merge`
 
@@ -573,7 +573,7 @@ EXAMPLES
       Compares package-a.xml to package-b.xml and removes common elements from BOTH packages - leaving only the differences.
 ```
 
-_See code: [src/commands/package/merge.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/package/merge.ts)_
+_See code: [src/commands/package/merge.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/package/merge.ts)_
 
 ## `sf package permissions`
 
@@ -612,7 +612,7 @@ EXAMPLES
       Profile & PermissionSet metadata related to CustomObject & CustomApplication permissions.
 ```
 
-_See code: [src/commands/package/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/package/permissions.ts)_
+_See code: [src/commands/package/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/package/permissions.ts)_
 
 ## `sf schema dictionary`
 
@@ -647,7 +647,7 @@ EXAMPLES
       Generates a DataDictionary-myOrgAlias.xlsx file from an Org's configured Object & Field metadata.
 ```
 
-_See code: [src/commands/schema/dictionary.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/schema/dictionary.ts)_
+_See code: [src/commands/schema/dictionary.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/dictionary.ts)_
 
 ## `sf schema profile retrieve`
 
@@ -676,7 +676,7 @@ EXAMPLES
       Retrieves 5 profiles at a time. Default Path - force-app/main/default/profile
 ```
 
-_See code: [src/commands/schema/profile/retrieve.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/schema/profile/retrieve.ts)_
+_See code: [src/commands/schema/profile/retrieve.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/profile/retrieve.ts)_
 
 ## `sf schema template`
 
@@ -709,7 +709,7 @@ EXAMPLES
       Generates one or more DataTemplate-myOrgAlias.csv CSV import files for an Org's configured metadata.
 ```
 
-_See code: [src/commands/schema/template.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/schema/template.ts)_
+_See code: [src/commands/schema/template.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/template.ts)_
 
 ## `sf schema usage`
 
@@ -741,7 +741,7 @@ EXAMPLES
       Generates a CustomFieldUsage-myOrgAlias.xlsx report detailing the CustomField usage for the specified objects.
 ```
 
-_See code: [src/commands/schema/usage.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/schema/usage.ts)_
+_See code: [src/commands/schema/usage.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/usage.ts)_
 
 ## `sf source delta git`
 
@@ -786,7 +786,7 @@ EXAMPLES
       -(s)ource 'force-app' and copies them to -(d)estination 'deploy'
 ```
 
-_See code: [src/commands/source/delta/git.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/source/delta/git.ts)_
+_See code: [src/commands/source/delta/git.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/delta/git.ts)_
 
 ## `sf source delta md5`
 
@@ -830,7 +830,7 @@ EXAMPLES
       -(s)ource 'force-app' and copies them to -(d)estination 'deploy'
 ```
 
-_See code: [src/commands/source/delta/md5.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/source/delta/md5.ts)_
+_See code: [src/commands/source/delta/md5.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/delta/md5.ts)_
 
 ## `sf source permissions`
 
@@ -867,7 +867,7 @@ EXAMPLES
       Reads security information from source-formatted configuration files (**/objects/*/*.object-meta.xml, **/objects/*/fields/*.field-meta.xml, **/permissionsets/*.permissionset-meta.xml, **/profiles/*.profile-meta.xml) located in default project source location and writes the 'PermissionsReport.xlsx' report file.
 ```
 
-_See code: [src/commands/source/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/source/permissions.ts)_
+_See code: [src/commands/source/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/permissions.ts)_
 
 ## `sf source profile`
 
@@ -902,7 +902,7 @@ EXAMPLES
       Compares the profile metadata files in **/profiles/*.profile-meta.xml,**/permissionsets/*.permissionset-meta.xml to the specified Org to determine deployment compatibility.
 ```
 
-_See code: [src/commands/source/profile.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/source/profile.ts)_
+_See code: [src/commands/source/profile.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/profile.ts)_
 
 ## `sf source xpath`
 
@@ -931,5 +931,5 @@ EXAMPLES
       Validates the project source from the x-path rules specified in 'xpath-options.json'
 ```
 
-_See code: [src/commands/source/xpath.ts](https://github.com/forcedotcom/sf-pack/blob/v2.2.1/src/commands/source/xpath.ts)_
+_See code: [src/commands/source/xpath.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/xpath.ts)_
 <!-- commandsstop -->
