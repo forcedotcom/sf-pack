@@ -17,6 +17,10 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    # Job-level so it is also set during Setup Node: with registry-url, setup-node writes an .npmrc that references
+    # ${NODE_AUTH_TOKEN}, and its yarn cache lookup fails with "Failed to replace env in config" if the var is unset.
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout Git Repository
         uses: actions/checkout@v7
@@ -29,8 +33,6 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           
       - name: Validate npm package
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           yarn install --frozen-lockfile
           npm publish --dry-run
