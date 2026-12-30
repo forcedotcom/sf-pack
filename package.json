@@ -79,6 +79,7 @@
     "prepare": "sf-install",
     "readme": "oclif readme",
     "test": "wireit",
+    "test:compile": "wireit",
     "test:cover": "wireit",
     "test:e2e": "yarn build && mocha --config test/e2e/.mocharc.json \"test/e2e/**/*.e2e.ts\"",
     "test:nuts": "c8 mocha \"test/**/*.nut.ts\" --file test/nuts/nut-hooks.ts --slow 4500 --timeout 600000",
