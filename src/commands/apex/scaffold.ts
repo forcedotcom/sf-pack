@@ -7,7 +7,11 @@ import { ScaffoldOptions } from '../../helpers/scaffold-options.js';
 import SfProject from '../../helpers/sf-project.js';
 import { SfCore } from '../../helpers/sf-core.js';
 
-export default class Scaffold extends CommandBase {
+export type ScaffoldResult = {
+  files: string[];
+};
+
+export default class Scaffold extends CommandBase<ScaffoldResult> {
   public static description = CommandBase.messages.getMessage('apex.scaffold.commandDescription');
 
   public static examples = [
@@ -147,7 +151,7 @@ export default class Scaffold extends CommandBase {
     }
   }
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<ScaffoldResult | undefined> {
     const { flags } = await this.parse(Scaffold);
     let options: ScaffoldOptions | null;
     // A missing options file is created with the defaults and the command stops
@@ -180,6 +184,7 @@ export default class Scaffold extends CommandBase {
 
     const rootPath = `./${defaultFolder as string}/main/default/classes/`;
     await Utils.mkDirPath(rootPath);
+    const files: string[] = [];
 
     for (const [schemaName, schema] of this.schemas) {
       this.UX.log('\t' + schemaName);
@@ -191,12 +196,15 @@ export default class Scaffold extends CommandBase {
       }
 
       await Utils.writeFile(rootPath + `${fileDetails.name as string}.cls`, fileDetails.contents);
+      files.push(rootPath + `${fileDetails.name as string}.cls`);
 
       await Utils.writeFile(
         rootPath + `${fileDetails.name as string}.cls-meta.xml`,
         Scaffold.META_XML.replace(/API_VERSION_TOKEN/, project.sourceApiVersion)
       );
+      files.push(rootPath + `${fileDetails.name as string}.cls-meta.xml`);
     }
+    return { files };
   }
   
   private async getSchema(sObjectType: string): Promise<DescribeSObjectResult> {

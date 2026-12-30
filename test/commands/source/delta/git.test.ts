@@ -238,6 +238,11 @@ describe('GitDeltaProvider Tests', function () {
       expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Bar.cls'))).to.be.false;
     });
 
+    it('returns the copy metrics as the command result', async () => {
+      const { result } = await runCommand(Git, ['-g', cmdGit, '-s', cmdSrc, '-d', cmdDest], $$);
+      expect(result).to.deep.equal({ Copy: 2, Del: 0, None: 0, Ign: 0 });
+    });
+
     it('--check copies nothing to the destination (dry run)', async () => {
       const { exitCode, error } = await runCommand(Git, ['-g', cmdGit, '-s', cmdSrc, '-d', cmdDest, '--check'], $$);
       expect(error).to.be.undefined;
@@ -293,6 +298,11 @@ describe('GitDeltaProvider Tests', function () {
         expect(exitCode).to.equal(0);
         expect(await Utils.pathExists(optionsFile())).to.be.true;
         expect(await Utils.pathExists(cmdDest)).to.be.false;
+      });
+
+      it('-o with a missing path returns the created options file path as the result', async () => {
+        const { result } = await runCommand(Git, ['-o', optionsFile()], $$);
+        expect(result).to.deep.equal({ optionsFileCreated: optionsFile() });
       });
 
       it('-o with an existing file warns about the ignored flags and uses the file values', async () => {

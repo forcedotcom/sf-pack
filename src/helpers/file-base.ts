@@ -1,9 +1,13 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from './command-base.js';
-import Utils, { RestResult } from './utils.js';
-import { SfClient } from './sf-client.js';
+import Utils from './utils.js';
+import SfConnection from './sf-connection.js';
 
-export abstract class FileBase extends CommandBase {
+export type FileResult = { ids: string[]; files: string[]; errors: string[] };
+
+export type FileActionResult = { id?: string; isError: boolean; code?: number | string; body?: unknown };
+
+export abstract class FileBase extends CommandBase<FileResult> {
   public static readonly: undefined;
 
   public static readonly flags = {
@@ -42,7 +46,9 @@ export abstract class FileBase extends CommandBase {
 
   protected errors: string[] = [];
 
-  protected sfClient: SfClient = null as unknown as SfClient;
+  protected ids: string[] = [];
+
+  protected files: string[] = [];
 
   protected counter = 0;
 
@@ -56,7 +62,7 @@ export abstract class FileBase extends CommandBase {
 
   protected metadataName: string = null as unknown as string;
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<FileResult | undefined> {
     await this.parseFlags();
     
     this.records = this.flags.records;
@@ -64,7 +70,7 @@ export abstract class FileBase extends CommandBase {
     this.filesPath = this.flags.filespath;
 
     this.metadataType = this.flags.metadata ?? 'ContentVersion';
-    this.metadataInfo = (SfClient.metaDataInfo as Record<string, unknown>)[this.metadataType];
+    this.metadataInfo = (SfConnection.metaDataInfo as Record<string, unknown>)[this.metadataType];
     
     this.debug(`MetadataInfo: ${JSON.stringify(this.metadataInfo)}`);
     if (!this.metadataInfo) {
@@ -90,8 +96,6 @@ export abstract class FileBase extends CommandBase {
       return;
     }
 
-    this.sfClient = new SfClient(this.requiredOrg);
-    
     for await (const recordRaw of Utils.parseCSVFile(this.records)) {
       if (this.errors.length > 0 && this.flags.allornothing) {
         break;
@@ -99,7 +103,10 @@ export abstract class FileBase extends CommandBase {
       this.counter++;
       this.debug(`RAW ${this.metadataType} from CSV: ${JSON.stringify(recordRaw)}`);
 
-      await this.doFileAction(recordRaw as object);
+      const actionResult = await this.doFileAction(recordRaw as object);
+      if (actionResult && !actionResult.isError && actionResult.id) {
+        this.ids.push(actionResult.id);
+      }
 
     }
 
@@ -110,6 +117,7 @@ export abstract class FileBase extends CommandBase {
       }
       this.raiseError('Upload Failed');
     }
+    return { ids: this.ids, files: this.files, errors: this.errors };
   }
 
   protected async preRun(): Promise<any> {
@@ -120,5 +128,5 @@ export abstract class FileBase extends CommandBase {
     this.flags = (await this.parse(FileBase))?.flags;
   }
   
-  protected abstract doFileAction(record: object): Promise<RestResult | null>;
+  protected abstract doFileAction(record: object): Promise<FileActionResult | null>;
 }

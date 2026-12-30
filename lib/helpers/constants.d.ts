@@ -1,7 +1,7 @@
 export default class Constants {
     static readonly DEFAULT_XML_NAMESPACE = "http://soap.sforce.com/2006/04/metadata";
     static readonly SF_PERMISSION_APEX_CLASS = "ApexClass";
-    static readonly SF_PERMISSION_APEX_PAGE = "PageAccesses";
+    static readonly SF_PERMISSION_APEX_PAGE = "ApexPage";
     static readonly SF_PERMISSION_CUSTOM_APP = "CustomApplication";
     static readonly SF_PERMISSION_CUSTOM_OBJ = "CustomObject";
     static readonly SF_PERMISSION_CUSTOM_FIELD = "CustomField";
@@ -13,9 +13,7 @@ export default class Constants {
     static readonly DEFAULT_SFDC_LOGIN_URL = "https://login.salesforce.com";
     static readonly DEFAULT_PACKAGE_VERSION = "49.0";
     static readonly ENOENT = "ENOENT";
-    static readonly HEADERS_CONTENT_TYPE = "content-type";
     static readonly METADATA_FILE_SUFFIX = "-meta.xml";
-    static readonly HTTP_STATUS_REDIRECT: number[];
     static readonly EOL: string;
     static readonly CR = "\r";
     static readonly LF = "\n";

@@ -4,7 +4,14 @@ import { SfTasks } from '../../helpers/sf-tasks.js';
 import Utils from '../../helpers/utils.js';
 import { SfPermission, PermissionSet, TabPermission } from '../../helpers/sf-permission.js';
 
-export default class Profile extends CommandBase {
+export type ProfileResult = {
+  filesVerified: number;
+  customObjects: number;
+  objectsNotFoundInOrg: string[];
+  hasStandardTabs: boolean;
+};
+
+export default class Profile extends CommandBase<ProfileResult> {
   public static defaultPermissionsGlobs = [
     '**/profiles/*.profile-meta.xml',
     '**/permissionsets/*.permissionset-meta.xml',
@@ -43,7 +50,7 @@ export default class Profile extends CommandBase {
 
   protected permissions!: Map<string, PermissionSet>;
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<ProfileResult | undefined> {
     const { flags } = await this.parse(Profile);
     const sourceFolders: string[] = !flags.source ? Profile.defaultPermissionsGlobs : flags.source.split(',');
 
@@ -213,6 +220,11 @@ export default class Profile extends CommandBase {
       this.UX.log('Salesforce does not expose Standard Tabs via the Metadata API.');
       this.UX.log(`Compatibility with '${this.orgAlias as string}' can only be ensured if these permissions are removed.`);
     }
-    return;
+    return {
+      filesVerified: sourceFilePaths.size,
+      customObjects: customObjects.size,
+      objectsNotFoundInOrg: [...notFoundInOrg],
+      hasStandardTabs: gotStandardTabs,
+    };
   }
 }

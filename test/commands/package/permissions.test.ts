@@ -102,6 +102,14 @@ describe('package permissions Tests', () => {
     expect(types.has('Flow')).to.be.false;
   });
 
+  it('returns the package file and its types as the result', async () => {
+    const { result } = await runCommand(Permissions, ['-x', pkgPath], $$, mockOrg);
+    expect(result).to.deep.equal({
+      packageFile: pkgPath,
+      types: ['Profile', 'PermissionSet', 'ApexClass', 'Layout', 'CustomField'],
+    });
+  });
+
   it('limits the types with --metadata and includes namespaces with --namespaces', async () => {
     const { warnings, exitCode } = await runCommand(
       Permissions,

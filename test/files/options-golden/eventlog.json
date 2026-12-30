@@ -1,0 +1,4 @@
+{
+  "soqlQuery": "SELECT Id, EventType, LogFile, LogDate, LogFileLength FROM EventLogFile WHERE LogDate>Yesterday AND EventType='ContentTransfer'",
+  "outputFolder": "./"
+}

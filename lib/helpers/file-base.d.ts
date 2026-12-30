@@ -1,7 +1,16 @@
 import { CommandBase } from './command-base.js';
-import { RestResult } from './utils.js';
-import { SfClient } from './sf-client.js';
-export declare abstract class FileBase extends CommandBase {
+export type FileResult = {
+    ids: string[];
+    files: string[];
+    errors: string[];
+};
+export type FileActionResult = {
+    id?: string;
+    isError: boolean;
+    code?: number | string;
+    body?: unknown;
+};
+export declare abstract class FileBase extends CommandBase<FileResult> {
     static readonly: undefined;
     static readonly flags: {
         records: import("@oclif/core/interfaces").OptionFlag<string, import("@oclif/core/interfaces").CustomOptions>;
@@ -13,15 +22,16 @@ export declare abstract class FileBase extends CommandBase {
     protected flags: any;
     protected metadataInfo: any;
     protected errors: string[];
-    protected sfClient: SfClient;
+    protected ids: string[];
+    protected files: string[];
     protected counter: number;
     protected records: string;
     protected columns: string[] | null;
     protected filesPath: string | null;
     protected metadataType: string;
     protected metadataName: string;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<FileResult | undefined>;
     protected preRun(): Promise<any>;
     protected parseFlags(): Promise<void>;
-    protected abstract doFileAction(record: object): Promise<RestResult | null>;
+    protected abstract doFileAction(record: object): Promise<FileActionResult | null>;
 }

@@ -5,7 +5,9 @@ import Utils from '../../../helpers/utils.js';
 import { ProfileDownload } from '../../../helpers/profile-download.js';
 import SfProject from '../../../helpers/sf-project.js';
 
-export default class ProfileRetrieve extends CommandBase {
+export type ProfileRetrieveResult = { profileDirPath: string; profiles: string[] };
+
+export default class ProfileRetrieve extends CommandBase<ProfileRetrieveResult> {
   public static description = CommandBase.messages.getMessage('schema.profile.retrieve.commandDescription');
 
   public static examples = [
@@ -24,7 +26,7 @@ export default class ProfileRetrieve extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<ProfileRetrieveResult | undefined> {
     const { flags } = await this.parse(ProfileRetrieve);
     const profileList: string[] = flags.names.split(',');
 
@@ -87,5 +89,6 @@ export default class ProfileRetrieve extends CommandBase {
 
     this.UX.log(`Done. Profiles stored in folder-> ${profileDirPath}`);
     await Utils.deleteDirectory(path.join(process.cwd(), Utils.tempFilesPath));
+    return { profileDirPath, profiles: profileList };
   }
 }

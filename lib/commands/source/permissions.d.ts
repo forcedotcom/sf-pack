@@ -1,6 +1,10 @@
 import { CommandBase } from '../../helpers/command-base.js';
 import { ObjectDetail, FieldDetail, PermissionSet, MetadataDetail } from '../../helpers/sf-permission.js';
-export default class Permissions extends CommandBase {
+export type PermissionsResult = {
+    reportPath: string;
+    sheets: string[];
+};
+export default class Permissions extends CommandBase<PermissionsResult> {
     static defaultReportPath: string;
     static defaultMetadataFolders: string[];
     static description: string;
@@ -14,7 +18,7 @@ export default class Permissions extends CommandBase {
     protected fieldMetadata: Map<string, FieldDetail>;
     protected permissions: Map<string, PermissionSet>;
     protected static getPermissionKey(permSet: PermissionSet): string;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<PermissionsResult | undefined>;
     protected buildSheet(permCollectionPropertyName: string, metadataDetails?: Map<string, MetadataDetail> | null): string[][];
     protected processObjectMeta(filePath: string, json: any): void;
     protected processFieldMeta(filePath: string, json: any): void;

@@ -1,17 +1,14 @@
-import { SfClient } from '../../../src/helpers/sf-client.js';
-import { RestAction } from '../../../src/helpers/utils.js';
+import { Connection } from '@salesforce/core';
 
-// Small helpers shared by the NUTs (create/remove throw-away records via SfClient)
-export async function createRecord(client: SfClient, sobject: string, fields: Record<string, unknown>): Promise<string> {
-  const uri = await client.getUri(sobject);
-  const result = await client.doAction(RestAction.POST, uri, fields, undefined, [201]);
-  if (result.isError) {
-    result.throw();
+// Small helpers shared by the NUTs (create/remove throw-away records via the org connection)
+export async function createRecord(conn: Connection, sobject: string, fields: Record<string, unknown>): Promise<string> {
+  const result = await conn.sobject(sobject).create(fields);
+  if (!result.success) {
+    throw new Error(`Unable to create ${sobject}: ${JSON.stringify(result.errors)}`);
   }
-  return result.body.id as string;
+  return result.id;
 }
 
-export async function deleteRecord(client: SfClient, sobject: string, id: string): Promise<void> {
-  const uri = await client.getUri(sobject, id);
-  await client.doAction(RestAction.DELETE, uri, undefined, undefined, [204]);
+export async function deleteRecord(conn: Connection, sobject: string, id: string): Promise<void> {
+  await conn.sobject(sobject).destroy(id);
 }

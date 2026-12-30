@@ -1,6 +1,8 @@
 import { CommandBase } from '../../helpers/command-base.js';
 
-export default class Build extends CommandBase {
+export type BuildResult = { message: string };
+
+export default class Build extends CommandBase<BuildResult> {
   public static description = CommandBase.messages.getMessage('package.build.commandDescription');
 
   public static state = 'deprecated';
@@ -13,8 +15,8 @@ export default class Build extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<BuildResult | undefined> {
     this.info(Build.description);
-    return Promise.resolve();
+    return Promise.resolve({ message: Build.description });
   }
 }

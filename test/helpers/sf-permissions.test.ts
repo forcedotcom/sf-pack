@@ -41,6 +41,19 @@ describe('Sf Permission Tests', () => {
         expect(item).to.be.a('string').that.is.not.empty;
       }
     });
+    it('uses Metadata API type names (they are passed to listMetadata)', () => {
+      // 'PageAccesses' is the profile XML collection, not a type: a real org rejects it with INVALID_TYPE
+      expect(SfPermission.permissionSetMetaTypes).to.deep.equal([
+        'ApexClass',
+        'ApexPage',
+        'CustomApplication',
+        'CustomObject',
+        'CustomField',
+        'CustomTab',
+        'RecordType',
+        'Layout',
+      ]);
+    });
   });
 
   describe('Can read Metadata', () => {

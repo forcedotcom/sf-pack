@@ -115,7 +115,7 @@ describe('schema dictionary command Tests', () => {
     expect(JSON.parse(await fs.readFile(missing, 'utf8'))).to.be.an('object');
     expect(mockOrg.soql).to.deep.equal([]);
     expect(mockOrg.describeCalls).to.deep.equal([]);
-    expect(mockOrg.restCalls).to.deep.equal([]);
+    expect(mockOrg.connectionRequests).to.deep.equal([]);
     expect(await Utils.pathExists(reportPath)).to.be.false;
     expect(await Utils.pathExists(tmpSchemaFile())).to.be.false;
   });
@@ -158,6 +158,17 @@ describe('schema dictionary command Tests', () => {
     // the intermediate file is removed and the options file is rewritten
     expect(await Utils.pathExists(tmpSchemaFile())).to.be.false;
     expect(JSON.parse((await Utils.readFile(optionsFile))!).outputDefMap).to.deep.equal([['fields', fieldDefs]]);
+  });
+
+  it('returns the report path and sheet names as the result', async () => {
+    await writeOptions();
+    mockOrg.onDescribe('Account', accountDescribe);
+    mockEntityDefinition();
+
+    const { result, exitCode } = await runCommand(Dictionary, ['-r', reportPath, '--options', optionsFile], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPath: path.resolve(reportPath), sheets: ['fields'] });
   });
 
   it('gets the object names from the org (filtering namespaces and exclusions) when the options list none', async () => {

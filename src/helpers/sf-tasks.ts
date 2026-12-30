@@ -7,12 +7,17 @@ import {
 } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import { AuthInfo, Connection, Lifecycle, Org, AuthFields } from '@salesforce/core';
-import Utils, { RestResult } from './utils.js';
-import { RestAction } from './utils.js';
+import Utils from './utils.js';
 import { SfCore } from './sf-core.js';
 import { SfFolder, SfQuery, SfEntity } from './sf-query.js';
-import { ApiKind, SfClient } from './sf-client.js';
+import SfConnection from './sf-connection.js';
 import { SfUI } from './sf-ui.js';
+
+// The path (below the API base url) of the bulk job resources
+export const JobKinds = {
+  BULK_QUERY: 'jobs/query/',
+  BULK_INGEST: 'jobs/ingest/',
+} as const;
 
 export class SfJobInfo {
   public id!: string;
@@ -21,7 +26,7 @@ export class SfJobInfo {
   public createdDate!: string;
   public statusCount: number;
   public maxStatusCount: number;
-  public jobKind!: ApiKind;
+  public jobKind!: string;
 
   public constructor() {
     this.statusCount = 0;
@@ -176,11 +181,15 @@ export class SfTasks {
     return results;
   }
 
+  /**
+   * Queues the Apex tests (all local tests when there are no entities).
+   * Resolves the id of the test run's job. Rejects when the request fails (i.e. the DailyAsyncApexTests limit).
+   */
   public static async enqueueApexTests(
     org: Org,
     sfEntities?: SfEntity[],
     shouldSkipCodeCoverage = false
-  ): Promise<RestResult | null> {
+  ): Promise<string | null> {
     if (!org) {
       return null;
     }
@@ -196,15 +205,15 @@ export class SfTasks {
       testLevel: classIds.length > 0 ? 'RunSpecifiedTests' : 'RunLocalTests',
       skipCodeCoverage: shouldSkipCodeCoverage,
     };
-    const client = new SfClient(org);
-    const uri = `${await client.getBaseUri(ApiKind.TOOLING)}runTestsAsynchronous/`;
+    const conn = org.getConnection();
 
-    // NOTE: If this returns 500 the daily limit may have been reached
-    const result = await client.doAction(RestAction.POST, uri, body);
-    if (!result.id) {
-      result.id = result.body;
-    }
-    return result;
+    // NOTE: If this fails with a 500 the daily limit may have been reached
+    return conn.tooling.request<string>({
+      method: 'POST',
+      url: `${SfConnection.baseUrl(conn)}/tooling/runTestsAsynchronous/`,
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+    });
   }
 
   public static async getBulkJobStatus(org: Org, jobInfo: SfJobInfo): Promise<SfJobInfo | null> {
@@ -213,9 +222,14 @@ export class SfTasks {
     }
 
     // /services/data/vXX.X/jobs/ingest/jobID
-    const client = new SfClient(org);
-    const uri = `${await client.getBaseUri(jobInfo.jobKind)}${jobInfo.id}`;
-    const result = await client.doAction(RestAction.GET, uri);
+    const conn = org.getConnection();
+    let body: any;
+    let isError = false;
+    try {
+      body = await conn.requestGet<any>(`${SfConnection.baseUrl(conn)}/${jobInfo.jobKind}${jobInfo.id}`);
+    } catch {
+      isError = true;
+    }
 
     // Carry the job's identity and poll bookkeeping forward
     const newJobInfo = new SfJobInfo();
@@ -224,17 +238,17 @@ export class SfTasks {
     newJobInfo.jobKind = jobInfo.jobKind;
     newJobInfo.maxStatusCount = jobInfo.maxStatusCount;
     newJobInfo.statusCount = jobInfo.statusCount + 1;
-    newJobInfo.createdDate = result.body?.createdDate ?? jobInfo.createdDate;
-    if (result.isError) {
+    newJobInfo.createdDate = body?.createdDate ?? jobInfo.createdDate;
+    if (isError) {
       newJobInfo.state = 'Failed';
     } else {
-      switch (result.body.state) {
+      switch (body.state) {
         // The Bulk API 2.0 reports 'JobComplete'. isDone() recognizes 'Completed'.
         case 'JobComplete':
           newJobInfo.state = 'Completed';
           break;
         default:
-          newJobInfo.state = result.body.state;
+          newJobInfo.state = body.state;
           break;
       }
     }

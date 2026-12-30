@@ -1,9 +1,8 @@
 import { expect } from 'chai';
 import { Org } from '@salesforce/core';
-import { SfJobInfo, SfTasks } from '../../../src/helpers/sf-tasks.js';
+import { JobKinds, SfJobInfo, SfTasks } from '../../../src/helpers/sf-tasks.js';
 import { SfQuery } from '../../../src/helpers/sf-query.js';
-import { ApiKind, SfClient } from '../../../src/helpers/sf-client.js';
-import { RestAction } from '../../../src/helpers/utils.js';
+import SfConnection from '../../../src/helpers/sf-connection.js';
 import Setup from '../../helpers/setup.js';
 
 // Real-org ports of the sf-tasks unit tests.
@@ -44,16 +43,18 @@ describe('sf-tasks NUTs', () => {
     const records = await SfQuery.queryOrg(org, "SELECT Id, Name FROM ApexClass WHERE Name = 'LeadTest'");
     const testClasses = records.map((r) => ({ id: r.Id as string, name: r.Name as string, parentId: '' }));
     expect(testClasses, 'LeadTest not deployed').to.have.length(1);
-    const result = (await SfTasks.enqueueApexTests(org, testClasses))!;
-    if (result.isError) {
+    let jobId: string;
+    try {
+      jobId = (await SfTasks.enqueueApexTests(org, testClasses))!;
+    } catch (err) {
       // 500: the DailyAsyncApexTests limit might have been reached
-      if (result.code === 500) {
+      if ((err as { errorCode?: string }).errorCode === 'ERROR_HTTP_500') {
         this.skip();
       }
-      result.throw();
+      throw err;
     }
-    expect(result.id).to.be.a('string');
-    for await (const recordCount of SfQuery.waitForApexTests(org, result.id!, 600)) {
+    expect(jobId).to.be.a('string');
+    for await (const recordCount of SfQuery.waitForApexTests(org, jobId, 600)) {
       if (recordCount === 0) {
         break;
       }
@@ -98,17 +99,17 @@ describe('sf-tasks NUTs', () => {
   });
 
   it('Bulk 2.0 query job completes via waitForJob', async () => {
-    const client = new SfClient(org);
-    const uri = await client.getBaseUri(ApiKind.BULK_QUERY);
-    const created = await client.doAction(RestAction.POST, uri, {
-      operation: 'query',
-      query: 'SELECT Id FROM Account',
+    const conn = org.getConnection();
+    const created = await conn.request<{ id: string }>({
+      method: 'POST',
+      url: `${SfConnection.baseUrl(conn)}/${JobKinds.BULK_QUERY}`,
+      body: JSON.stringify({ operation: 'query', query: 'SELECT Id FROM Account' }),
+      headers: { 'content-type': 'application/json' },
     });
-    expect(created.isError, JSON.stringify(created.body)).to.be.false;
 
     const jobInfo = new SfJobInfo();
-    jobInfo.id = created.body.id;
-    jobInfo.jobKind = ApiKind.BULK_QUERY;
+    jobInfo.id = created.id;
+    jobInfo.jobKind = JobKinds.BULK_QUERY;
     expect(jobInfo.id).to.be.a('string');
 
     let last!: SfJobInfo;

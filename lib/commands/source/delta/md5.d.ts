@@ -1,7 +1,9 @@
 import { CommandBase } from '../../../helpers/command-base.js';
+import { DeltaResult } from '../../../helpers/delta-command.js';
 import { Delta } from '../../../helpers/delta-provider.js';
 import { DeltaOptions } from '../../../helpers/delta-options.js';
-export default class Md5 extends CommandBase {
+export type Md5Result = DeltaResult;
+export default class Md5 extends CommandBase<Md5Result> {
     static description: string;
     static examples: string[];
     static md5DeltaProvider: {
@@ -15,6 +17,7 @@ export default class Md5 extends CommandBase {
             deltaOptions: DeltaOptions;
             logFilePath: string | undefined;
             debugLog: ((message: string) => void) | undefined;
+            isConsoleQuiet: boolean;
             run(deltaOptions: DeltaOptions): Promise<any>;
             readEntries(entriesFile: string): AsyncGenerator<string, void, void>;
             diffWithForce(source: string, forceSet: Set<string>): AsyncGenerator<Delta, void, void>;
@@ -36,5 +39,5 @@ export default class Md5 extends CommandBase {
     static readonly flags: any;
     protected name: string;
     protected deltas: Map<string, string>;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<Md5Result | undefined>;
 }

@@ -1,7 +1,10 @@
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import { CommandBase } from '../../helpers/command-base.js';
 import { ScaffoldOptions } from '../../helpers/scaffold-options.js';
-export default class Scaffold extends CommandBase {
+export type ScaffoldResult = {
+    files: string[];
+};
+export default class Scaffold extends CommandBase<ScaffoldResult> {
     static description: string;
     static examples: string[];
     static readonly flags: {
@@ -15,6 +18,6 @@ export default class Scaffold extends CommandBase {
     static generateObjectApex(schema: DescribeSObjectResult | null, options: ScaffoldOptions | null): Map<string, string> | undefined;
     private static formatValue;
     generateTestSetupCode(simpleName: string, schema: DescribeSObjectResult, options: ScaffoldOptions): any;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<ScaffoldResult | undefined>;
     private getSchema;
 }

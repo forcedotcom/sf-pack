@@ -3,7 +3,7 @@ import os from 'node:os';
 export default class Constants {
   public static readonly DEFAULT_XML_NAMESPACE = 'http://soap.sforce.com/2006/04/metadata';
   public static readonly SF_PERMISSION_APEX_CLASS = 'ApexClass';
-  public static readonly SF_PERMISSION_APEX_PAGE = 'PageAccesses';
+  public static readonly SF_PERMISSION_APEX_PAGE = 'ApexPage';
   public static readonly SF_PERMISSION_CUSTOM_APP = 'CustomApplication';
   public static readonly SF_PERMISSION_CUSTOM_OBJ = 'CustomObject';
   public static readonly SF_PERMISSION_CUSTOM_FIELD = 'CustomField';
@@ -15,9 +15,7 @@ export default class Constants {
   public static readonly DEFAULT_SFDC_LOGIN_URL = 'https://login.salesforce.com';
   public static readonly DEFAULT_PACKAGE_VERSION = '49.0';
   public static readonly ENOENT = 'ENOENT';
-  public static readonly HEADERS_CONTENT_TYPE = 'content-type';
   public static readonly METADATA_FILE_SUFFIX = '-meta.xml';
-  public static readonly HTTP_STATUS_REDIRECT = [301];
   public static readonly EOL = os.EOL;
   public static readonly CR = '\r';
   public static readonly LF = '\n';

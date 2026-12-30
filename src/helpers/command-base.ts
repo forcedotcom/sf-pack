@@ -1,6 +1,9 @@
+import path from 'node:path';
 import { Ux, SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages, Org, Connection, SfError } from '@salesforce/core';
 import Utils from './utils.js';
+import { SfQuery } from './sf-query.js';
+import { Office } from './office.js';
 import { OptionsBase } from './options.js';
 import { OptionsFactory } from './options-factory.js';
 
@@ -19,7 +22,13 @@ export class ConditionalError extends Error {
 // SF Plugins have migrated to ESM
 // https://github.com/salesforcecli/cli/wiki/Migrate-Your-Plugin-to-ESM
 //
-export abstract class CommandBase extends SfCommand<void> {
+// Returned (and shown with --json) when a command stopped after writing a default options file
+export type OptionsFileCreated = { optionsFileCreated: string };
+
+// What run() returns: the runInternal() result, OptionsFileCreated, or undefined after an error (without --json)
+export type CommandResult<T> = T | OptionsFileCreated | undefined;
+
+export abstract class CommandBase<T = void> extends SfCommand<CommandResult<T>> {
   // Load the specific messages for this file. Messages from @salesforce/command, @salesforce/core,
   // or any library that is using the messages framework can also be loaded this way.
   public static messages = Messages.loadMessages('@salesforce/sf-pack', 'sf-pack');
@@ -37,6 +46,9 @@ export abstract class CommandBase extends SfCommand<void> {
   public org: Org | undefined;
 
   protected gotError = false;
+
+  // Set by loadOptionsFile when it wrote a default options file
+  private optionsFileCreated: string | undefined;
 
   protected get orgAlias(): string | undefined {
     this.debug('Start orgAlias');
@@ -91,15 +103,17 @@ export abstract class CommandBase extends SfCommand<void> {
       return ids;
     }
 
-  public async run(): Promise<void> {
+  public async run(): Promise<CommandResult<T>> {
     this.debug('Start run');
 
     try {
       this.debug('Start runInternal');
-      await this.runInternal();
+      const result = await this.runInternal();
       this.debug('End runInternal');
+      return this.optionsFileCreated ? { optionsFileCreated: this.optionsFileCreated } : result;
     } catch (err) {
       this.errorHandler(err as Error);
+      return undefined;
     } finally {
       this.log('Done.');
       process.exitCode = this.gotError ? 1 : 0;
@@ -141,17 +155,50 @@ export abstract class CommandBase extends SfCommand<void> {
 
   // If the options file doesn't exist yet, the default file is written and null is returned: the command should stop (exit 0).
   // If it exists, the options are loaded from it.
-  protected async loadOptionsFile<T extends OptionsBase>(type: new () => T, optionsPath: string): Promise<T | null> {
+  protected async loadOptionsFile<O extends OptionsBase>(type: new () => O, optionsPath: string): Promise<O | null> {
     const exists = await Utils.pathExists(optionsPath);
     const options = await OptionsFactory.get(type, optionsPath);
     if (!exists) {
       this.UX.log(`Created default options file: ${optionsPath}. Update it and re-run the command.`);
+      this.optionsFileCreated = optionsPath;
       return null;
     }
     if (!options) {
       this.raiseError(`Unable to read options file: ${optionsPath}.`);
     }
     return options;
+  }
+
+  // Resolves the report path (or the default) and replaces every {ORG} with the org alias
+  protected resolveReportPath(reportPath: string | undefined, defaultPath: string): string {
+    return path.resolve(reportPath || defaultPath).replace(/\{ORG\}/g, this.orgAlias ?? '');
+  }
+
+  // Waits for running Apex tests (or the tests of the job) to finish; errors if any are still executing.
+  // onRemaining is called with each non-zero count.
+  protected async waitForApexTests(
+    jobId: string | null,
+    maxSeconds: number,
+    onRemaining?: (recordCount: number) => void
+  ): Promise<void> {
+    let recordCount = 0;
+    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, jobId, maxSeconds)) {
+      if (recordCount === 0) {
+        break;
+      }
+      onRemaining?.(recordCount);
+    }
+    if (recordCount !== 0) {
+      this.raiseError(`${recordCount} Apex Test(s) are still executing - please try again later.`);
+    }
+  }
+
+  // Logs the message (if any) with the report path, then writes the workbook
+  protected writeWorkbook(workbookMap: Map<string, string[][]>, reportPath: string, message?: string): void {
+    if (message) {
+      this.UX.log(`${message}: ${reportPath}`);
+    }
+    Office.writeXlxsWorkbook(workbookMap, reportPath);
   }
 
   protected raiseError(message: string): never {
@@ -165,5 +212,7 @@ export abstract class CommandBase extends SfCommand<void> {
     return flags;
   }
 
-  protected abstract runInternal(): Promise<void>;
+  // The result is returned by run(), so it is the command's --json result.
+  // Return undefined when the command stops early (e.g. after loadOptionsFile returned null).
+  protected abstract runInternal(): Promise<T | undefined>;
 }

@@ -1,5 +1,4 @@
 import { createWriteStream } from 'node:fs';
-import path from 'node:path';
 import { finished } from 'node:stream/promises';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import { Flags } from '@salesforce/sf-plugins-core';
@@ -7,7 +6,6 @@ import { CommandBase } from '../../helpers/command-base.js';
 import { SfTasks } from '../../helpers/sf-tasks.js';
 import Utils from '../../helpers/utils.js';
 import { OptionsFactory } from '../../helpers/options-factory.js';
-import { Office } from '../../helpers/office.js';
 import SchemaUtils from '../../helpers/schema-utils.js';
 import SchemaOptions from '../../helpers/schema-options.js';
 import { SfQuery } from '../../helpers/sf-query.js';
@@ -26,7 +24,9 @@ type TypeResult = {
 const DESCRIBE_CONCURRENCY = 5;
 const IN_CHUNK_SIZE = 200;
 
-export default class Dictionary extends CommandBase {
+export type DictionaryResult = { reportPath: string; sheets: string[] };
+
+export default class Dictionary extends CommandBase<DictionaryResult> {
 
   public static description = CommandBase.messages.getMessage('schema.dictionary.commandDescription');
 
@@ -64,7 +64,7 @@ export default class Dictionary extends CommandBase {
 
   protected options!: SchemaOptions;
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<DictionaryResult | undefined> {
     const { flags } = await this.parse(Dictionary);
     // A missing options file is created with the defaults and the command stops
     let options: SchemaOptions | null;
@@ -83,8 +83,7 @@ export default class Dictionary extends CommandBase {
 
     if (flags.tmpFile) {
       this.UX.log(`Writing Xlsx file from tmp file ${flags.tmpFile}...`);
-      await this.writeDictionary(flags.tmpFile as string, flags.report as string);
-      return;
+      return this.writeDictionary(flags.tmpFile as string, flags.report as string);
     }
 
     const schemaTmpFile = `schema-${this.orgAlias as string}.tmp`;
@@ -221,7 +220,7 @@ export default class Dictionary extends CommandBase {
       throw streamError;
     }
 
-    await this.writeDictionary(schemaTmpFile, flags.report as string);
+    const result = await this.writeDictionary(schemaTmpFile, flags.report as string);
 
     // Clean up file at end
     await Utils.deleteFile(schemaTmpFile);
@@ -230,11 +229,12 @@ export default class Dictionary extends CommandBase {
     if (flags.options) {
       await this.options.save(flags.options as string);
     }
+    return result;
   }
 
-  private async writeDictionary(schemaTmpFile: string, reportPathFlag: string): Promise<void> {
+  private async writeDictionary(schemaTmpFile: string, reportPathFlag: string): Promise<DictionaryResult> {
     const workbookMap = new Map<string, string[][]>();
-    const reportPath = path.resolve(reportPathFlag || Dictionary.defaultReportPath).replace(/\{ORG\}/, this.orgAlias ?? '');
+    const reportPath = this.resolveReportPath(reportPathFlag, Dictionary.defaultReportPath);
 
     const invalidLines: string[] = [];
     this.UX.log('Preparing Data Dictionary');
@@ -276,13 +276,13 @@ export default class Dictionary extends CommandBase {
       }
     }
 
-    this.UX.log(`Writing Data Dictionary: ${reportPath}`);
     try {
-      Office.writeXlxsWorkbook(workbookMap, reportPath);
+      this.writeWorkbook(workbookMap, reportPath, 'Writing Data Dictionary');
     } catch (err) {
       this.UX.log('Error Writing Data Dictionary: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       throw err;
     }
+    return { reportPath, sheets: Array.from(workbookMap.keys()) };
   }
   private async getSortedTypeNames(includedNamespaces: string): Promise<string[]> {
     let typeNames: Set<string>;

@@ -2,15 +2,19 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import Get from '../../../src/commands/api/get.js';
-import { RestAction } from '../../../src/helpers/utils.js';
 import Setup from '../../helpers/setup.js';
-import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
+import { API_VERSION, MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 
 const ID1 = '001000000000001AAA';
 const ID2 = '001000000000002AAA';
 
-describe('api get Tests', () => {
+// jsforce hands the mock either the bare URL or a request object
+type RequestLike = string | { url: string };
+const urlOf = (req: RequestLike): string => (typeof req === 'string' ? req : req.url);
+
+describe('api get Tests', () => {
+
   after(async () => {
     await Setup.removeSuiteTmp('api-get');
   });
@@ -19,7 +23,7 @@ describe('api get Tests', () => {
   let mockOrg: MockOrg;
   const outDir = Setup.suiteTmp('api-get');
 
-  const gets = () => mockOrg.restCalls.filter((c) => c.action === RestAction.GET && c.url.includes('/sobjects/'));
+  const gets = () => mockOrg.connectionRequests.map(urlOf).map((u) => u.replace(/\/v\d+\.\d+\//, `/v${API_VERSION}/`)).filter((u) => u.includes('/sobjects/'));
 
   beforeEach(async () => {
     await fs.rm(outDir, { recursive: true, force: true });
@@ -33,8 +37,8 @@ describe('api get Tests', () => {
   });
 
   it('writes the JSON body of each id to the {Id} file pattern', async () => {
-    mockOrg.onRest(RestAction.GET, /\/sobjects\/Account\/(\w+)\/$/, (url: string) => ({
-      Id: url.match(/Account\/(\w+)\//)![1],
+    mockOrg.onRequest('GET', /\/sobjects\/Account\/(\w+)$/, (req: RequestLike) => ({
+      Id: urlOf(req).match(/Account\/(\w+)$/)![1],
       Name: 'Acme',
     }));
 
@@ -47,9 +51,9 @@ describe('api get Tests', () => {
 
     expect(warnings).to.deep.equal([]);
     expect(exitCode).to.equal(0);
-    expect(gets().map((c) => c.url)).to.deep.equal([
-      `${mockOrg.baseUrl}/sobjects/Account/${ID1}/`,
-      `${mockOrg.baseUrl}/sobjects/Account/${ID2}/`,
+    expect(gets()).to.deep.equal([
+      `${mockOrg.baseUrl}/sobjects/Account/${ID1}`,
+      `${mockOrg.baseUrl}/sobjects/Account/${ID2}`,
     ]);
     expect(JSON.parse(await fs.readFile(path.join(outDir, `${ID1}.json`), 'utf8'))).to.deep.equal({
       Id: ID1,
@@ -60,7 +64,7 @@ describe('api get Tests', () => {
 
   it('writes binary field content untouched', async () => {
     const bytes = Buffer.from([0, 1, 2, 250, 255]);
-    mockOrg.onRest(RestAction.GET, /ContentVersion\/\w+\/VersionData\/$/, bytes);
+    mockOrg.onRequest('GET', /ContentVersion\/\w+\/VersionData$/, () => bytes);
 
     const { exitCode } = await runCommand(
       Get,
@@ -70,14 +74,14 @@ describe('api get Tests', () => {
     );
 
     expect(exitCode).to.equal(0);
-    expect(gets()[0].url).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/068000000000001AAA/VersionData/`);
+    expect(gets()[0]).to.equal(`${mockOrg.baseUrl}/sobjects/ContentVersion/068000000000001AAA/VersionData`);
     expect(await fs.readFile(path.join(outDir, '068000000000001AAA.pdf'))).to.deep.equal(bytes);
   });
 
   it('reads the ids from a file and uses the tooling API with -t', async () => {
     const idsFile = path.join(outDir, 'ids.txt');
     await fs.writeFile(idsFile, `${ID1}, ${ID2}\n`);
-    mockOrg.onRest(RestAction.GET, /\/tooling\/sobjects\/ApexClass\//, { Name: 'Foo' });
+    mockOrg.onRequest('GET', /\/tooling\/sobjects\/ApexClass\//, () => ({ Name: 'Foo' }));
 
     const { exitCode } = await runCommand(
       Get,
@@ -87,15 +91,17 @@ describe('api get Tests', () => {
     );
 
     expect(exitCode).to.equal(0);
-    expect(gets().map((c) => c.url)).to.deep.equal([
-      `${mockOrg.baseUrl}/tooling/sobjects/ApexClass/${ID1}/`,
-      `${mockOrg.baseUrl}/tooling/sobjects/ApexClass/${ID2}/`,
+    expect(gets()).to.deep.equal([
+      `${mockOrg.baseUrl}/tooling/sobjects/ApexClass/${ID1}`,
+      `${mockOrg.baseUrl}/tooling/sobjects/ApexClass/${ID2}`,
     ]);
     expect((await fs.readdir(outDir)).sort()).to.deep.equal([`${ID1}.json`, `${ID2}.json`, 'ids.txt'].sort());
   });
 
   it('reports a failed GET as an error and writes nothing', async () => {
-    mockOrg.onRest(RestAction.GET, /\/sobjects\/Account\//, 'NOT_FOUND', { code: 404 });
+    mockOrg.onRequest('GET', /\/sobjects\/Account\//, () => {
+      throw Object.assign(new Error('The requested resource does not exist'), { errorCode: 'NOT_FOUND' });
+    });
 
     const { warnings, exitCode } = await runCommand(
       Get,
@@ -106,7 +112,40 @@ describe('api get Tests', () => {
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.have.length(1);
-    expect(warnings[0]).to.include('404');
+    expect(warnings[0]).to.include('The requested resource does not exist');
     expect(await fs.readdir(outDir)).to.deep.equal([]);
+  });
+
+  it('rejects blob field access with the tooling API', async () => {
+    const { warnings, exitCode } = await runCommand(
+      Get,
+      ['-t', '-m', 'ApexClass.Body', '-i', ID1, '-f', path.join(outDir, '{Id}.txt')],
+      $$,
+      mockOrg
+    );
+
+    expect(exitCode).to.equal(1);
+    expect(warnings[0]).to.include('not supported with the tooling API');
+    expect(mockOrg.connectionRequests).to.have.length(0);
+  });
+
+  it('returns the ids and file paths written', async () => {
+    mockOrg.onRequest('GET', /\/sobjects\/Account\/(\w+)$/, (req: RequestLike) => ({
+      Id: urlOf(req).match(/Account\/(\w+)$/)![1],
+    }));
+    const pattern = path.join(outDir, '{Id}.json');
+
+    const { result, exitCode } = await runCommand(
+      Get,
+      ['-m', 'Account', '-i', `${ID1},${ID2}`, '-f', pattern],
+      $$,
+      mockOrg
+    );
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({
+      ids: [ID1, ID2],
+      files: [path.join(outDir, `${ID1}.json`), path.join(outDir, `${ID2}.json`)],
+    });
   });
 });

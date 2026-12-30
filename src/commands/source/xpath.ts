@@ -3,7 +3,18 @@ import { CommandBase } from '../../helpers/command-base.js';
 import Utils from '../../helpers/utils.js';
 import { XPathOptions } from '../../helpers/xpath-options.js';
 
-export default class XPath extends CommandBase {
+export type XPathViolation = {
+  file: string;
+  rule: string;
+  xPath: string;
+  value: string;
+};
+
+export type XPathResult = {
+  violations: XPathViolation[];
+};
+
+export default class XPath extends CommandBase<XPathResult> {
   public static description = CommandBase.messages.getMessage('source.xpath.commandDescription');
   public static defaultOptionsFileName = 'xpath-options.json';
   public static examples = [
@@ -19,14 +30,15 @@ export default class XPath extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<XPathResult | undefined> {
     const { flags } = await this.parse(XPath);
     // A missing options file is created with the defaults and the command stops
     const options = await this.loadOptionsFile(XPathOptions, (flags.options as string) ?? XPath.defaultOptionsFileName);
     if (!options) {
-      return;
+      return undefined;
     }
 
+    const violations: XPathViolation[] = [];
     for (const [sourceFolder, rules] of options.rules) {
       if (!sourceFolder) {
         continue;
@@ -55,6 +67,7 @@ export default class XPath extends CommandBase {
                     this.UX.log(`${rule.name as string} - Violation!`);
                     this.UX.log(`\txpath: ${xPath}`);
                     this.UX.log(`\tvalue: ${xmlValue}`);
+                    violations.push({ file: filePath, rule: rule.name as string, xPath, value: xmlValue });
                   }
                 }
               }
@@ -64,6 +77,6 @@ export default class XPath extends CommandBase {
       }
     }
 
-    return;
+    return { violations };
   }
 }

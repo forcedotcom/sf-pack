@@ -1,7 +1,8 @@
 import { SaveError, SaveResult } from '@jsforce/jsforce-node';
 import { CommandBase } from '../../../helpers/command-base.js';
-import { FileBase } from '../../../helpers/file-base.js';
-import Utils, { RestResult } from '../../../helpers/utils.js';
+import { FileActionResult, FileBase } from '../../../helpers/file-base.js';
+import Utils from '../../../helpers/utils.js';
+import SfConnection from '../../../helpers/sf-connection.js';
 import Constants from '../../../helpers/constants.js';
 
 export default class Post extends FileBase {
@@ -23,8 +24,8 @@ export default class Post extends FileBase {
     ...FileBase.flags,
   };
 
-  protected async doFileAction(recordRaw: object): Promise<RestResult | null> {
-    let result: RestResult;
+  protected async doFileAction(recordRaw: object): Promise<FileActionResult | null> {
+    let result: FileActionResult;
     const raw = recordRaw as Record<string, string>;
     const fileName: string = raw[this.metadataInfo.Filename];
     const filePath: string = raw[this.metadataInfo.DataName];
@@ -48,20 +49,21 @@ export default class Post extends FileBase {
       if (stats.size > Constants.CONTENT_VERSION_MAX_SIZE) {
         // The file is sent as the binary part, so the record part must not carry the data (or the file path)
         delete record[this.metadataInfo.DataName];
-        result = await this.sfClient.postObjectMultipart(this.metadataType, record, fileName, filePath);
+        result = await SfConnection.postMultipart(this.requiredOrg, this.metadataType, record, fileName, filePath);
       } else {
         const base64Body = await Utils.readFile(filePath, Utils.ReadFileBase64EncodingOption);
         record[this.metadataInfo.DataName] = base64Body;
         result = await this.postFile(this.metadataType, record);
       }
     } catch (err) {
-      result = new RestResult();
-      result.code = 0;
-      result.isError = true;
-      result.body = `Exception: ${err instanceof Error ? err.message : String(err)}`;
+      result = {
+        code: 0,
+        isError: true,
+        body: `Exception: ${err instanceof Error ? err.message : String(err)}`,
+      };
     }
     if (result.isError) {
-      const errorMessage = `Error uploading: (${this.counter}) ${filePath} (${result.code as number}) => ${result.body as string}`;
+      const errorMessage = `Error uploading: (${this.counter}) ${filePath} (${result.code as number}) => ${typeof result.body === 'string' ? result.body : JSON.stringify(result.body)}`;
       this.errors.push(errorMessage);
       this.debug(errorMessage);
     }
@@ -70,8 +72,8 @@ export default class Post extends FileBase {
     return result;
   }
 
-  protected async postFile(objectName: string, objectRecord: any): Promise<any> {
-    const result: RestResult = new RestResult();
+  protected async postFile(objectName: string, objectRecord: any): Promise<FileActionResult> {
+    const result: FileActionResult = { isError: false };
 
     const saveResults: SaveResult[] = await this.requiredOrg
       .getConnection()
@@ -89,8 +91,8 @@ export default class Post extends FileBase {
         result.code = 400;
         result.body = JSON.stringify(saveError);
       }
-      return result;
     }
+    return result;
   }
 
   protected sanitizeRecord(rawRecord: object, columns: string[] | null): any {

@@ -59,6 +59,24 @@ describe('source permissions Tests', () => {
     await Utils.deleteDirectory(dir);
   });
 
+  it('returns the report path and sheet names as the command result', async () => {
+    const { result } = await runCommand(Permissions, ['-p', srcDir, '-r', reportPath], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      reportPath,
+      sheets: [
+        'Objects',
+        'Fields',
+        'Users',
+        'Apex Classes',
+        'Apex Pages',
+        'Applications',
+        'Tabs',
+        'Record Types',
+      ],
+    });
+  });
+
   it('writes an xlsx report with a column per profile / permission set', async () => {
     const { logs, warnings, exitCode } = await runCommand(
       Permissions,

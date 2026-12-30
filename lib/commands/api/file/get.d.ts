@@ -1,5 +1,4 @@
-import { FileBase } from '../../../helpers/file-base.js';
-import { RestResult } from '../../../helpers/utils.js';
+import { FileActionResult, FileBase } from '../../../helpers/file-base.js';
 export default class Get extends FileBase {
     static description: string;
     static examples: string[];
@@ -12,5 +11,5 @@ export default class Get extends FileBase {
         ext: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
     protected parseFlags(): Promise<any>;
-    protected doFileAction(recordRaw: object): Promise<RestResult>;
+    protected doFileAction(recordRaw: object): Promise<FileActionResult>;
 }

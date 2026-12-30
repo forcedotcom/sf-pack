@@ -102,6 +102,20 @@ describe('source profile Tests', () => {
     expect((await fs.readFile(profilePath!, 'utf8')).includes('standard-Source_Document__c')).to.be.true;
   });
 
+  it('returns the verification summary as the command result', async () => {
+    mockOrg.onDescribe('Account', fields('Id'));
+    mockOrg.onDescribe('Contact', new Error('NOT_FOUND: The requested resource does not exist'));
+
+    const { result } = await runCommand(Profile, ['-p', profilesDir], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      filesVerified: 1,
+      customObjects: 2,
+      objectsNotFoundInOrg: ['Contact'],
+      hasStandardTabs: true,
+    });
+  });
+
   it('lists objects that cannot be described in the org', async () => {
     mockOrg.onDescribe('Account', fields('Id'));
     mockOrg.onDescribe('Contact', new Error('NOT_FOUND: The requested resource does not exist'));

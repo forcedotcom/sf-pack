@@ -1,13 +1,16 @@
-import path from 'node:path';
 import { Record } from '@jsforce/jsforce-node';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
-import { Office } from '../../../helpers/office.js';
 
 const QUERY_CHUNK_SIZE = 200;
 
-export default class Access extends CommandBase {
+export type AccessResult = {
+  reportPath: string;
+  sheets: string[];
+};
+
+export default class Access extends CommandBase<AccessResult> {
   public static description = CommandBase.messages.getMessage('admin.user.access.commandDescription');
 
   public static defaultReportPath = 'UserAccess-{ORG}.xlsx';
@@ -123,7 +126,7 @@ export default class Access extends CommandBase {
     return chunks;
   }
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<AccessResult> {
     const { flags } = await this.parse(Access);
     let apps: string[] | null = null;
     if (flags.appList) {
@@ -195,7 +198,7 @@ export default class Access extends CommandBase {
     // create a workbook with a Tab for each App
     const workbookMap = new Map<string, string[][]>();
     try {
-      const reportPath = path.resolve(flags.report as string || Access.defaultReportPath).replace(/\{ORG\}/, this.orgAlias ?? '');
+      const reportPath = this.resolveReportPath(flags.report as string, Access.defaultReportPath);
       this.UX.log(`Writing Report: ${reportPath}`);
       for (const appLabel of appAccessByAppLabel.keys()) {
         const sheet: string[][] = [
@@ -222,7 +225,8 @@ export default class Access extends CommandBase {
         }
         workbookMap.set(appLabel, sheet);
       }
-      Office.writeXlxsWorkbook(workbookMap, reportPath);
+      this.writeWorkbook(workbookMap, reportPath);
+      return { reportPath, sheets: [...workbookMap.keys()].map((n) => n.slice(0, 31)) };
     } catch (err) {
       this.UX.log('Error Writing XLSX Report: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       this.UX.log('Report: ' + JSON.stringify(Object.fromEntries(workbookMap)));

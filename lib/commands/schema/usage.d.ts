@@ -1,5 +1,9 @@
 import { CommandBase } from '../../helpers/command-base.js';
-export default class Usage extends CommandBase {
+export type UsageResult = {
+    reportPath: string;
+    sheets: string[];
+};
+export default class Usage extends CommandBase<UsageResult> {
     static description: string;
     static defaultReportPath: string;
     static examples: string[];
@@ -8,5 +12,5 @@ export default class Usage extends CommandBase {
         report: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
         namespaces: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<UsageResult | undefined>;
 }

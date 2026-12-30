@@ -2,14 +2,11 @@ import { expect } from 'chai';
 import { Lifecycle, Org } from '@salesforce/core';
 import { MetadataApi } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { DescribeSObjectResult } from '@jsforce/jsforce-node';
-import { SfJobInfo, SfTasks } from '../../src/helpers/sf-tasks.js';
+import { JobKinds, SfJobInfo, SfTasks } from '../../src/helpers/sf-tasks.js';
 import { SfEntity, SfQuery } from '../../src/helpers/sf-query.js';
 import { SfUI } from '../../src/helpers/sf-ui.js';
-import { ApiKind } from '../../src/helpers/sf-client.js';
-import { RestAction } from '../../src/helpers/utils.js';
+import SfConnection from '../../src/helpers/sf-connection.js';
 import { MockOrg, MockTestContext } from './mock-org.js';
-
-const JSON_TYPE = { contentType: 'application/json' };
 
 describe('SfJobInfo Tests', () => {
   it('Can Check if isDone', async function () {
@@ -84,8 +81,7 @@ describe('Sf Tasks Tests', () => {
   let mockOrg: MockOrg;
   let org: Org;
 
-  // REST calls excluding the API version discovery GET that every new SfClient makes
-  const apiCalls = (): MockOrg['restCalls'] => mockOrg.restCalls.filter((c) => !c.url.endsWith('/services/data'));
+  const apiCalls = (): MockOrg['connectionRequests'] => mockOrg.connectionRequests;
 
   beforeEach(async () => {
     // reset static caches
@@ -234,19 +230,23 @@ describe('Sf Tasks Tests', () => {
   });
 
   describe('enqueueApexTests Tests', () => {
+    const queueCalls = (): MockOrg['connectionRequests'] =>
+      mockOrg.connectionRequests.filter((c) => c.method === 'POST');
+
     it('Can Handle Null', async () => {
       expect(await SfTasks.enqueueApexTests(null as unknown as Org)).to.be.null;
     });
 
     it('Can enqueueApexTests for All', async () => {
-      mockOrg.onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, '"707000000000001"', JSON_TYPE);
-      const results = await SfTasks.enqueueApexTests(org, []);
-      expect(results!.isError).to.be.false;
-      expect(results!.id).to.equal('707000000000001');
+      mockOrg.onRequest('POST', /tooling\/runTestsAsynchronous/, () => '707000000000001');
+      const jobId = await SfTasks.enqueueApexTests(org, []);
+      expect(jobId).to.equal('707000000000001');
 
-      const call = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
-      expect(call!.url).to.equal(`${mockOrg.baseUrl}/tooling/runTestsAsynchronous/`);
-      expect(call!.data).to.deep.equal({
+      expect(queueCalls()).to.have.length(1);
+      const call = queueCalls()[0];
+      expect(call.url).to.equal(`${SfConnection.baseUrl(org.getConnection())}/tooling/runTestsAsynchronous/`);
+      expect(call.headers).to.deep.equal({ 'content-type': 'application/json' });
+      expect(JSON.parse(call.body as string)).to.deep.equal({
         classids: null,
         maxFailedTests: -1,
         testLevel: 'RunLocalTests',
@@ -255,11 +255,10 @@ describe('Sf Tasks Tests', () => {
     });
 
     it('Can enqueueApexTests for specific classes and skip coverage', async () => {
-      mockOrg.onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, '"707000000000002"', JSON_TYPE);
-      const results = await SfTasks.enqueueApexTests(org, [{ id: '01p1' }, { id: '01p2' }] as SfEntity[], true);
-      expect(results!.id).to.equal('707000000000002');
-      const call = mockOrg.restCalls.find((c) => c.action === RestAction.POST);
-      expect(call!.data).to.deep.equal({
+      mockOrg.onRequest('POST', /tooling\/runTestsAsynchronous/, () => '707000000000002');
+      const jobId = await SfTasks.enqueueApexTests(org, [{ id: '01p1' }, { id: '01p2' }] as SfEntity[], true);
+      expect(jobId).to.equal('707000000000002');
+      expect(JSON.parse(queueCalls()[0].body as string)).to.deep.equal({
         classids: '01p1,01p2',
         maxFailedTests: -1,
         testLevel: 'RunSpecifiedTests',
@@ -267,26 +266,34 @@ describe('Sf Tasks Tests', () => {
       });
     });
 
-    it('Reports errors from enqueueApexTests', async () => {
-      mockOrg.onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, { message: 'limit' }, { code: 500 });
-      const results = await SfTasks.enqueueApexTests(org, []);
-      expect(results!.isError).to.be.true;
-      expect(results!.code).to.equal(500);
+    it('Rejects with the request error from enqueueApexTests', async () => {
+      mockOrg.onRequest('POST', /tooling\/runTestsAsynchronous/, () => {
+        throw Object.assign(new Error('limit'), { errorCode: 'ERROR_HTTP_500', name: 'ERROR_HTTP_500' });
+      });
+      let caught: any;
+      try {
+        await SfTasks.enqueueApexTests(org, []);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).to.exist;
+      expect(caught.errorCode).to.equal('ERROR_HTTP_500');
+      expect(caught.message).to.equal('limit');
     });
 
     it('Can enqueueApexTests and wait', async () => {
-      let queueCalls = 0;
+      let queueItemCalls = 0;
       mockOrg
-        .onRest(RestAction.POST, /tooling\/runTestsAsynchronous/, '"707000000000003"', JSON_TYPE)
+        .onRequest('POST', /tooling\/runTestsAsynchronous/, () => '707000000000003')
         // The parent job has started, then the queue items drain
         .onQuery(/FROM AsyncApexJob/, [])
-        .onQuery(/FROM ApexTestQueueItem/, () => (++queueCalls < 3 ? [{ ApexClassId: '01p000000000001' }] : []));
+        .onQuery(/FROM ApexTestQueueItem/, () => (++queueItemCalls < 3 ? [{ ApexClassId: '01p000000000001' }] : []));
 
-      const results = await SfTasks.enqueueApexTests(org, [{ id: '01p000000000001', name: 'LeadTest' }] as SfEntity[]);
-      expect(results!.id).to.equal('707000000000003');
+      const jobId = await SfTasks.enqueueApexTests(org, [{ id: '01p000000000001', name: 'LeadTest' }] as SfEntity[]);
+      expect(jobId).to.equal('707000000000003');
 
       const counts: number[] = [];
-      for await (const recordCount of SfQuery.waitForApexTests(org, results!.id!, 600)) {
+      for await (const recordCount of SfQuery.waitForApexTests(org, jobId, 600)) {
         counts.push(recordCount);
         if (recordCount === 0) {
           break;
@@ -462,7 +469,7 @@ describe('Sf Tasks Tests', () => {
 
     const jobId = '750000000000001';
 
-    const newJob = (kind: ApiKind = ApiKind.BULK_QUERY): SfJobInfo => {
+    const newJob = (kind: string = JobKinds.BULK_INGEST): SfJobInfo => {
       const jobInfo = new SfJobInfo();
       jobInfo.id = jobId;
       jobInfo.jobKind = kind;
@@ -483,23 +490,25 @@ describe('Sf Tasks Tests', () => {
     });
 
     it('getBulkJobStatus copies identity and maps JobComplete to a done state', async () => {
-      mockOrg.onRest(RestAction.GET, /jobs\/query\//, { id: jobId, state: 'JobComplete', createdDate: '2024-01-01' });
+      mockOrg.onRequest('GET', /jobs\/ingest\//, () => ({ id: jobId, state: 'JobComplete', createdDate: '2024-01-01' }));
       const jobInfo = newJob();
       jobInfo.batchId = 'batch1';
       jobInfo.statusCount = 2;
       const status = await SfTasks.getBulkJobStatus(org, jobInfo);
-      expect(apiCalls()[0].url).to.equal(`${mockOrg.baseUrl}/jobs/query/${jobId}`);
+      expect(apiCalls()[0].url).to.equal(`${SfConnection.baseUrl(org.getConnection())}/jobs/ingest/${jobId}`);
       expect(status!.id).to.equal(jobId);
       expect(status!.batchId).to.equal('batch1');
-      expect(status!.jobKind).to.equal(ApiKind.BULK_QUERY);
+      expect(status!.jobKind).to.equal(JobKinds.BULK_INGEST);
       expect(status!.createdDate).to.equal('2024-01-01');
       expect(status!.state).to.equal('Completed');
       expect(status!.isDone()).to.be.true;
       expect(status!.statusCount).to.equal(3);
     });
 
-    it('getBulkJobStatus treats a REST error as Failed', async () => {
-      mockOrg.onRest(RestAction.GET, /jobs\/query\//, { message: 'nope' }, { code: 404 });
+    it('getBulkJobStatus treats a request error as Failed', async () => {
+      mockOrg.onRequest('GET', /jobs\/ingest\//, () => {
+        throw Object.assign(new Error('nope'), { errorCode: 'NOT_FOUND', name: 'NOT_FOUND' });
+      });
       const status = await SfTasks.getBulkJobStatus(org, newJob());
       expect(status!.state).to.equal('Failed');
       expect(status!.isDone()).to.be.true;
@@ -508,7 +517,7 @@ describe('Sf Tasks Tests', () => {
     it('Can waitForJob until JobComplete', async () => {
       const states = ['UploadComplete', 'InProgress', 'InProgress', 'JobComplete'];
       let poll = 0;
-      mockOrg.onRest(RestAction.GET, /jobs\/query\//, () => ({
+      mockOrg.onRequest('GET', /jobs\/ingest\//, () => ({
         id: jobId,
         state: states[poll++],
         createdDate: '2024-01-01',
@@ -520,15 +529,15 @@ describe('Sf Tasks Tests', () => {
       }
       expect(seen.map((s) => s.state)).to.deep.equal(['UploadComplete', 'InProgress', 'InProgress', 'Completed']);
       expect(seen.map((s) => s.statusCount)).to.deep.equal([1, 2, 3, 4]);
-      expect(seen.every((s) => s.id === jobId && s.jobKind === ApiKind.BULK_QUERY)).to.be.true;
+      expect(seen.every((s) => s.id === jobId && s.jobKind === JobKinds.BULK_INGEST)).to.be.true;
       expect(seen[0].maxStatusCount).to.equal(120);
       expect(poll).to.equal(4);
-      expect(apiCalls().filter((c) => c.url === `${mockOrg.baseUrl}/jobs/query/${jobId}`)).to.have.length(4);
+      expect(apiCalls().filter((c) => c.url === `${SfConnection.baseUrl(org.getConnection())}/jobs/ingest/${jobId}`)).to.have.length(4);
     });
 
     for (const state of ['Failed', 'Aborted']) {
       it(`waitForJob stops on ${state}`, async () => {
-        mockOrg.onRest(RestAction.GET, /jobs\/query\//, { id: jobId, state });
+        mockOrg.onRequest('GET', /jobs\/ingest\//, () => ({ id: jobId, state }));
         const seen: string[] = [];
         for await (const status of SfTasks.waitForJob(org, newJob(), 60, 500)) {
           seen.push(status.state);
@@ -538,7 +547,7 @@ describe('Sf Tasks Tests', () => {
     }
 
     it('waitForJob stops at the max bound', async () => {
-      mockOrg.onRest(RestAction.GET, /jobs\/query\//, { id: jobId, state: 'InProgress' });
+      mockOrg.onRequest('GET', /jobs\/ingest\//, () => ({ id: jobId, state: 'InProgress' }));
       const seen: SfJobInfo[] = [];
       // 2 seconds at 500ms per poll = 4 polls
       for await (const status of SfTasks.waitForJob(org, newJob(), 2, 500)) {
@@ -553,18 +562,18 @@ describe('Sf Tasks Tests', () => {
 
     it('waitForJob polls the URL for the job kind on every poll', async () => {
       let poll = 0;
-      mockOrg.onRest(RestAction.GET, /jobs\//, () => ({ id: jobId, state: ++poll < 3 ? 'InProgress' : 'JobComplete' }));
-      for await (const status of SfTasks.waitForJob(org, newJob(ApiKind.BULK_INGEST), 60, 500)) {
-        expect(status.jobKind).to.equal(ApiKind.BULK_INGEST);
+      mockOrg.onRequest('GET', /jobs\//, () => ({ id: jobId, state: ++poll < 3 ? 'InProgress' : 'JobComplete' }));
+      for await (const status of SfTasks.waitForJob(org, newJob(JobKinds.BULK_INGEST), 60, 500)) {
+        expect(status.jobKind).to.equal(JobKinds.BULK_INGEST);
       }
       expect(apiCalls()).to.have.length(3);
       for (const call of apiCalls()) {
-        expect(call.url).to.equal(`${mockOrg.baseUrl}/${ApiKind.BULK_INGEST}${jobId}`);
+        expect(call.url).to.equal(`${SfConnection.baseUrl(org.getConnection())}/${JobKinds.BULK_INGEST}${jobId}`);
       }
     });
 
     it('waitForJob does not mutate the caller jobInfo', async () => {
-      mockOrg.onRest(RestAction.GET, /jobs\/query\//, { id: jobId, state: 'JobComplete' });
+      mockOrg.onRequest('GET', /jobs\/ingest\//, () => ({ id: jobId, state: 'JobComplete' }));
       const jobInfo = newJob();
       jobInfo.statusCount = 7;
       jobInfo.maxStatusCount = 9;

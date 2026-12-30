@@ -77,6 +77,15 @@ describe('schema template command Tests', () => {
     expect(values).to.equal('"Contact_Email__c@ContactEmail.email.org","Name","Hot"');
   });
 
+  it('returns the CSV paths written as the result', async () => {
+    mockOrg.onDescribe('Account', accountDescribe);
+
+    const { result, exitCode } = await runCommand(Template, ['-m', 'Account', '-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPaths: [path.resolve(path.join(outDir, 'tpl.Account.csv'))] });
+  });
+
   it('logs a FAILED message for an object that cannot be described and still writes the others', async () => {
     mockOrg.onDescribe('Account', accountDescribe);
     mockOrg.onDescribe('Bogus__c', new Error('The requested resource does not exist'));
@@ -160,7 +169,7 @@ describe('schema template command Tests', () => {
     expect(JSON.parse((await Utils.readFile(missing))!)).to.be.an('object');
     expect(mockOrg.describeCalls).to.deep.equal([]);
     expect(mockOrg.soql).to.deep.equal([]);
-    expect(mockOrg.restCalls).to.deep.equal([]);
+    expect(mockOrg.connectionRequests).to.deep.equal([]);
     expect(await Utils.pathExists(path.join(outDir, 'tpl.Account.csv'))).to.be.false;
     expect(await Utils.pathExists(reportPath)).to.be.false;
   });

@@ -97,6 +97,19 @@ describe('schema usage command Tests', () => {
     expect(sheets.Widget__c).to.deep.equal([['Field Name', 'Reference Type', 'Reference Name']]);
   });
 
+  it('returns the report path and sheet names as the result', async () => {
+    mockOrg
+      .onQuery(/FROM CustomField WHERE TableEnumOrId = 'Account'/, [{ Id: 'f1', DeveloperName: 'Region' }], {
+        tooling: true,
+      })
+      .onQuery(/FROM MetadataComponentDependency/, [], { tooling: true });
+
+    const { result, exitCode } = await runCommand(Usage, ['-m', 'Account', '-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPath: path.resolve(reportPath), sheets: ['Account'] });
+  });
+
   it('does not query CustomObject when only standard objects are given', async () => {
     mockOrg
       .onQuery(/FROM CustomField/, [], { tooling: true })

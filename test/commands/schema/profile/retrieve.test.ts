@@ -103,6 +103,18 @@ describe('schema profile retrieve command Tests', () => {
     expect(await Utils.pathExists(path.join(process.cwd(), Utils.tempFilesPath))).to.be.false;
   });
 
+  it('returns the profile folder and retrieved profile names as the result', async () => {
+    stubPackageDir(packageDir);
+    mockOrg
+      .onQuery(/FROM ObjectPermissions/, [])
+      .stubMetadata('read', (_type: string, name: string) => profileJson(name));
+
+    const { result, exitCode } = await runCommand(ProfileRetrieve, ['-n', 'Admin,Support'], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ profileDirPath: profileDir, profiles: ['Admin', 'Support'] });
+  });
+
   it('adds object permissions missing from the retrieved profile', async () => {
     stubPackageDir(packageDir);
     mockOrg

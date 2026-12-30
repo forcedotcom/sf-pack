@@ -34,7 +34,7 @@ export abstract class FieldOptions extends OptionsBase {
     this.metaDataTypes = options.metaDataTypes;
 
     if (options.excludeRules) {
-      this.excludeRules = new Map(options.excludeRules)
+      this.excludeRules = this.entriesToMap(options.excludeRules);
     }
     return Promise.resolve();
   }
@@ -43,7 +43,7 @@ export abstract class FieldOptions extends OptionsBase {
     return Promise.resolve(JSON.stringify(
       {
         metaDataTypes: this.metaDataTypes ? this.metaDataTypes : [],
-        excludeRules: Array.from(this.excludeRules!.entries()),
+        excludeRules: this.mapToEntries(this.excludeRules),
       },
       null,
       SfCore.jsonSpaces

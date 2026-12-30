@@ -3,12 +3,14 @@ import md5File from 'md5-file';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import Utils from '../../../helpers/utils.js';
-import { DeltaCommandBase } from '../../../helpers/delta-command.js';
+import { DeltaCommandBase, DeltaResult } from '../../../helpers/delta-command.js';
 import { DeltaProvider, Delta } from '../../../helpers/delta-provider.js';
 import Constants from '../../../helpers/constants.js';
 import { DeltaOptions } from '../../../helpers/delta-options.js';
 
-export default class Md5 extends CommandBase {
+export type Md5Result = DeltaResult;
+
+export default class Md5 extends CommandBase<Md5Result> {
   public static description = CommandBase.messages.getMessage('source.delta.md5.commandDescription');
 
   public static examples = [
@@ -109,12 +111,12 @@ export default class Md5 extends CommandBase {
   protected name = 'md5';
   protected deltas = new Map<string, string>();
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<Md5Result | undefined> {
     const { flags } = await this.parse(Md5);
     if (flags.options) {
       // A missing options file is created with the defaults and the command stops
       if (!(await this.loadOptionsFile(DeltaOptions, flags.options as string))) {
-        return;
+        return undefined;
       }
       const ignored = DeltaCommandBase.getIgnoredFlags(flags, 'md5');
       if (ignored.length) {
@@ -132,6 +134,7 @@ export default class Md5 extends CommandBase {
 
     const provider = new Md5.md5DeltaProvider();
     provider.debugLog = (message: string): void => this.debug(message);
-    await provider.run(deltaOptions);
+    provider.isConsoleQuiet = this.jsonEnabled();
+    return (await provider.run(deltaOptions)) as Md5Result;
   }
 }

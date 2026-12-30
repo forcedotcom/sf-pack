@@ -8,6 +8,7 @@ import { Ux } from '@salesforce/sf-plugins-core';
 import { DeltaOptions } from '../../src/helpers/delta-options.js';
 import { ConditionalError, CommandBase } from '../../src/helpers/command-base.js';
 import Utils from '../../src/helpers/utils.js';
+import { Office } from '../../src/helpers/office.js';
 import Setup from './setup.js';
 import { MockOrg, MockTestContext } from './mock-org.js';
 
@@ -103,6 +104,139 @@ describe('CommandBase.loadOptionsFile Tests', () => {
     expect(result!.source).to.equal(Utils.normalizePath('my-source'));
     expect(result!.destination).to.equal(Utils.normalizePath('my-dest'));
     expect(log.called).to.be.false;
+  });
+});
+
+class HelpersCommand extends CommandBase {
+  public reportPath(reportPath: string | undefined, defaultPath: string): string {
+    return this.resolveReportPath(reportPath, defaultPath);
+  }
+  public waitForTests(jobId: string | null, maxSeconds: number, onRemaining?: (count: number) => void): Promise<void> {
+    return this.waitForApexTests(jobId, maxSeconds, onRemaining);
+  }
+  public workbook(workbookMap: Map<string, string[][]>, reportPath: string, message?: string): void {
+    this.writeWorkbook(workbookMap, reportPath, message);
+  }
+  protected runInternal(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+describe('CommandBase shared helper Tests', () => {
+  const $$ = new MockTestContext();
+  let mockOrg: MockOrg;
+  let command: HelpersCommand;
+  let log: sinon.SinonStub;
+  beforeEach(async () => {
+    mockOrg = new MockOrg($$);
+    command = new HelpersCommand([], new Config(null as unknown as ConstructorParameters<typeof Config>[0]));
+    command.org = await mockOrg.init();
+    log = sinon.stub(Ux.prototype, 'log');
+  });
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  describe('resolveReportPath', () => {
+    it('resolves the flag value and replaces every {ORG}', () => {
+      const user = mockOrg.testData.username;
+      expect(command.reportPath('out/{ORG}-{ORG}.xlsx', 'Default-{ORG}.xlsx')).to.equal(
+        path.resolve(`out/${user}-${user}.xlsx`)
+      );
+    });
+    it('uses the default when no flag value is given', () => {
+      expect(command.reportPath(undefined, 'Default-{ORG}.xlsx')).to.equal(
+        path.resolve(`Default-${mockOrg.testData.username}.xlsx`)
+      );
+    });
+    it('replaces {ORG} with an empty string without an org', () => {
+      command.org = undefined;
+      expect(command.reportPath('', 'Default-{ORG}.xlsx')).to.equal(path.resolve('Default-.xlsx'));
+    });
+  });
+
+  describe('waitForApexTests', () => {
+    it('returns once no tests are running, reporting each remaining count', async () => {
+      const counts = [2, 1, 0];
+      mockOrg.onQuery(/FROM ApexTestQueueItem/, () => new Array<unknown>(counts.shift() ?? 0).fill({ ApexClassId: '01p' }));
+      const remaining: number[] = [];
+      await command.waitForTests(null, 0, (count) => remaining.push(count));
+      expect(remaining).to.deep.equal([2, 1]);
+      expect(counts).to.deep.equal([]);
+    });
+    it('errors when tests are still running after the limit', async () => {
+      mockOrg.onQuery(/FROM ApexTestQueueItem/, [{ ApexClassId: '01p' }, { ApexClassId: '01q' }]);
+      let error: Error | undefined;
+      try {
+        await command.waitForTests(null, 1);
+      } catch (err) {
+        error = err as Error;
+      }
+      expect(error).to.be.instanceOf(ConditionalError);
+      expect(error?.message).to.equal('2 Apex Test(s) are still executing - please try again later.');
+    });
+  });
+
+  describe('writeWorkbook', () => {
+    it('logs the message with the path, then writes the workbook', () => {
+      const write = sinon.stub(Office, 'writeXlxsWorkbook');
+      const workbookMap = new Map([['Sheet', [['a']]]]);
+      command.workbook(workbookMap, 'report.xlsx', 'Writing Report');
+      expect(log.calledOnceWith('Writing Report: report.xlsx')).to.be.true;
+      expect(write.calledOnceWith(workbookMap, 'report.xlsx')).to.be.true;
+    });
+    it('only writes when there is no message', () => {
+      const write = sinon.stub(Office, 'writeXlxsWorkbook');
+      command.workbook(new Map(), 'report.xlsx');
+      expect(log.called).to.be.false;
+      expect(write.calledOnce).to.be.true;
+    });
+  });
+});
+
+class ResultCommand extends CommandBase<{ value: number }> {
+  public static optionsPath = '';
+  protected async runInternal(): Promise<{ value: number } | undefined> {
+    if (ResultCommand.optionsPath) {
+      const options = await this.loadOptionsFile(DeltaOptions, ResultCommand.optionsPath);
+      if (!options) {
+        return undefined;
+      }
+    }
+    return { value: 42 };
+  }
+}
+
+describe('CommandBase run() result Tests', () => {
+  const suite = 'command-base-result';
+  const config = (): Config => new Config(null as unknown as ConstructorParameters<typeof Config>[0]);
+  let exitCode: typeof process.exitCode;
+  beforeEach(async () => {
+    exitCode = process.exitCode;
+    await Setup.makeSuiteTmp(suite);
+    sinon.stub(Ux.prototype, 'log');
+    sinon.stub(CommandBase.prototype, 'log');
+  });
+  afterEach(async () => {
+    process.exitCode = exitCode;
+    ResultCommand.optionsPath = '';
+    sinon.restore();
+    await Setup.removeSuiteTmp(suite);
+  });
+
+  it('returns the runInternal result', async () => {
+    expect(await new ResultCommand([], config()).run()).to.deep.equal({ value: 42 });
+  });
+
+  it('returns optionsFileCreated when a default options file was written', async () => {
+    ResultCommand.optionsPath = Setup.suiteTmp(suite, 'options.json');
+    expect(await new ResultCommand([], config()).run()).to.deep.equal({ optionsFileCreated: ResultCommand.optionsPath });
+  });
+
+  it('returns undefined after a handled error', async () => {
+    sinon.stub(CommandBase.prototype, 'warn');
+    expect(await new FailingCommand(new Error('boom')).run()).to.be.undefined;
+    expect(process.exitCode).to.equal(1);
   });
 });
 

@@ -1,11 +1,14 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
-import { RestAction } from '../../../helpers/utils.js';
 import { SfTasks } from '../../../helpers/sf-tasks.js';
-import { SfClient, ApiKind, NO_CONTENT_CODE } from '../../../helpers/sf-client.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
 
-export default class Delete extends CommandBase {
+export type WorkspaceDeleteResult = {
+  deleted: string[];
+  failed: Array<{ username: string; error: string }>;
+};
+
+export default class Delete extends CommandBase<WorkspaceDeleteResult> {
   public static description = CommandBase.messages.getMessage('admin.workspace.delete.commandDescription');
 
   public static examples = [
@@ -24,7 +27,7 @@ export default class Delete extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<WorkspaceDeleteResult> {
     const { flags } = await this.parse(Delete);
     const usernames: string[] = [];
     if (flags.userList) {
@@ -47,7 +50,9 @@ export default class Delete extends CommandBase {
     this.UX.log(`\t${usernames.join(',')}`);
 
     // https://help.salesforce.com/articleView?id=000332898&type=1&mode=1
-    const sfClient = new SfClient(this.requiredOrg);
+    const tooling = this.requiredOrg.getConnection().tooling;
+    const deleted: string[] = [];
+    const failed: Array<{ username: string; error: string }> = [];
     for (const username of usernames) {
       const query = `SELECT Id FROM IDEWorkspace WHERE CreatedById IN (SELECT Id FROM User WHERE Username = ${SfQuery.quote(username)})`;
       const workspaceRecords = await SfQuery.queryOrg(this.requiredOrg, query, true);
@@ -56,20 +61,26 @@ export default class Delete extends CommandBase {
         continue;
       }
       try {
-        for await (const result of sfClient.do(
-          RestAction.DELETE,
-          'IDEWorkspace',
-          workspaceRecords,
-          'Id',
-          ApiKind.TOOLING,
-          [NO_CONTENT_CODE]
-        )) {
-          this.UX.log(`Deleted Workspace(${result.getContent() as string}) for user: '${username}'.`);
+        // One DELETE per workspace (stops at the first failure), as the Tooling API collections endpoint is not relied on
+        for (const record of workspaceRecords) {
+          const id = record.Id as string;
+          const result = await tooling.sobject('IDEWorkspace').destroy(id);
+          if (!result.success) {
+            const errors = (result.errors ?? []) as unknown[];
+            throw new Error(
+              errors.map((e) => (typeof e === 'string' ? e : ((e as { message?: string })?.message ?? JSON.stringify(e)))).join('; ') ||
+                `Unable to delete ${id}`
+            );
+          }
+          this.UX.log(`Deleted Workspace(${id}) for user: '${username}'.`);
+          deleted.push(id);
         }
-      } catch {
+      } catch (err) {
         this.gotError = true;
+        failed.push({ username, error: err instanceof Error ? err.message : String(err) });
         this.warn(`Error Deleting Workspace(s) (${JSON.stringify(workspaceRecords)}) for user: '${username}'.`);
       }
     }
+    return { deleted, failed };
   }
 }

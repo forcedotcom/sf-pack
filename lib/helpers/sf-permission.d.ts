@@ -99,7 +99,7 @@ export declare class PermissionSet extends Named {
 }
 export declare class SfPermission {
     static readonly apexClass = "ApexClass";
-    static readonly apexPage = "PageAccesses";
+    static readonly apexPage = "ApexPage";
     static readonly customApplication = "CustomApplication";
     static readonly customObject = "CustomObject";
     static readonly customField = "CustomField";

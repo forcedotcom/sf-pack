@@ -2,12 +2,16 @@ import { Flags } from '@salesforce/sf-plugins-core';
 import { StateAggregator } from '@salesforce/core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
-import { SfClient } from '../../../helpers/sf-client.js';
 import Utils from '../../../helpers/utils.js';
-import { RestAction } from '../../../helpers/utils.js';
 import { UnmaskOptions } from '../../../helpers/unmask-options.js';
 
-export default class Unmask extends CommandBase {
+export type UnmaskResult = {
+  unmasked: string[];
+  failed: Array<{ username: string; error: string }>;
+  notFound: string[];
+};
+
+export default class Unmask extends CommandBase<UnmaskResult> {
   public static description = CommandBase.messages.getMessage('admin.user.unmask.commandDescription');
 
   public static examples = [
@@ -33,7 +37,7 @@ export default class Unmask extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<UnmaskResult | undefined> {
     const { flags } = await this.parse(Unmask);
     this.UX.log('Unmasking users...');
 
@@ -127,52 +131,49 @@ export default class Unmask extends CommandBase {
       this.warn(`Users not found: ${notFound.join(', ')}`);
     }
 
+    const unmasked: string[] = [];
+    const failed: Array<{ username: string; error: string }> = [];
+
     if (!unmaskUsers || unmaskUsers.length === 0) {
       this.UX.log('No Masked Users Found.');
-      return;
+      return { unmasked, failed, notFound };
     }
 
-    const patchObj = {
-      allOrNone: false,
-      records: [] as any[],
-    };
-
+    const records: Array<{ Id: string; Email: string }> = [];
     for (const user of unmaskUsers) {
       user.newEmail = Utils.unmaskEmail(user.Email as string);
-      patchObj.records.push({
-        attributes: { type: 'User' },
-        id: user.Id,
-        Email: user.newEmail,
-      });
+      records.push({ Id: user.Id as string, Email: user.newEmail as string });
     }
 
-    if (patchObj.records.length !== 0) {
-      this.UX.log('Unmasking Users...');
-      const sfClient = new SfClient(this.requiredOrg);
-      const results = await sfClient.doComposite(RestAction.PATCH, patchObj);
-      for (const result of results.getContent()) {
-        for (const user of unmaskUsers) {
-          if (user.Id === result.id) {
-            if (result.success) {
-              this.UX.log(`${user.Username as string} ${user.Email as string} => ${user.newEmail as string}`);
-            } else {
-              this.gotError = true;
-              this.UX.log(`${user.Username as string} ${user.Email as string}`);
-              const messages: string[] = [];
-              for (const error of result.errors ?? []) {
-                const text =
-                  typeof error === 'string'
-                    ? error
-                    : (error?.message as string) ?? JSON.stringify(error);
-                messages.push(text);
-                this.UX.log(`\t=> ${text}`);
-              }
-              this.warn(`Failed to unmask ${user.Username as string}: ${messages.join('; ')}`);
+    this.UX.log('Unmasking Users...');
+    // allowRecursive: jsforce splits more than 200 records into several requests
+    const results = await this.requiredOrg
+      .getConnection()
+      .sobject('User')
+      .update(records, { allOrNone: false, allowRecursive: true });
+    for (const result of results) {
+      for (const user of unmaskUsers) {
+        if (user.Id === result.id) {
+          if (result.success) {
+            this.UX.log(`${user.Username as string} ${user.Email as string} => ${user.newEmail as string}`);
+            unmasked.push(user.Username as string);
+          } else {
+            this.gotError = true;
+            this.UX.log(`${user.Username as string} ${user.Email as string}`);
+            const messages: string[] = [];
+            for (const error of (result.errors ?? []) as unknown[]) {
+              const text =
+                typeof error === 'string' ? error : ((error as { message?: string })?.message ?? JSON.stringify(error));
+              messages.push(text);
+              this.UX.log(`	=> ${text}`);
             }
-            break;
+            this.warn(`Failed to unmask ${user.Username as string}: ${messages.join('; ')}`);
+            failed.push({ username: user.Username as string, error: messages.join('; ') });
           }
+          break;
         }
       }
     }
+    return { unmasked, failed, notFound };
   }
 }

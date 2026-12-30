@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'chai';
-import XPath from '../../../src/commands/source/xpath.js';
+import XPath, { XPathResult } from '../../../src/commands/source/xpath.js';
 import Utils from '../../../src/helpers/utils.js';
 import Constants from '../../../src/helpers/constants.js';
 import { XPathOptions, XPathRule } from '../../../src/helpers/xpath-options.js';
@@ -84,6 +84,20 @@ describe('source xpath Tests', () => {
     expect(logs).to.include('\tvalue: Bad');
   });
 
+  it('returns the violations as the command result', async () => {
+    await fs.writeFile(path.join(dir, 'bad.profile-meta.xml'), profileXml('Bad'));
+    await writeOptions([[glob(), [rule]]]);
+
+    const { result } = await runCommand(XPath, ['--options', optionsPath], $$, mockOrg);
+    const violations = (result as XPathResult).violations;
+
+    expect(violations).to.have.length(1);
+    expect(violations[0].file).to.match(/bad\.profile-meta\.xml$/);
+    expect(violations[0].rule).to.equal(rule.name);
+    expect(violations[0].xPath).to.equal(rule.xPath);
+    expect(violations[0].value).to.equal('Bad');
+  });
+
   it('skips rules with an empty source folder', async () => {
     await writeOptions([['', [rule]]]);
     const { logs, exitCode } = await runCommand(XPath, ['--options', optionsPath], $$, mockOrg);
@@ -101,7 +115,7 @@ describe('source xpath Tests', () => {
     expect(JSON.parse(await fs.readFile(optionsPath, 'utf8'))).to.not.equal(undefined); // default xpath options serialize rules as an array
     expect(logs.some((l) => l.startsWith('Processing file:') || l.includes('Violation!'))).to.be.false;
     expect(mockOrg.soql).to.deep.equal([]);
-    expect(mockOrg.restCalls).to.deep.equal([]);
+    expect(mockOrg.connectionRequests).to.deep.equal([]);
   });
 
   it('does not accept -o for the options flag (it belongs to --target-org)', () => {

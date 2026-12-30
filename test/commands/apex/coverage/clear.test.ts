@@ -1,22 +1,24 @@
 import { expect } from 'chai';
+import { Org } from '@salesforce/core';
 import Clear from '../../../../src/commands/apex/coverage/clear.js';
-import { RestAction } from '../../../../src/helpers/utils.js';
+import SfConnection from '../../../../src/helpers/sf-connection.js';
 import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
 import { runCommand } from '../../../helpers/command-test.js';
 
 describe('apex coverage clear Tests', () => {
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
+  let org: Org;
 
-  const deletes = () => mockOrg.restCalls.filter((c) => c.action === RestAction.DELETE);
+  const deletes = () => mockOrg.connectionRequests.filter((c) => c.method === 'DELETE');
 
   beforeEach(async () => {
     mockOrg = new MockOrg($$);
-    await mockOrg.init();
+    org = await mockOrg.init();
   });
 
   const noPendingTests = () => mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
-  const deleteOk = () => mockOrg.onRest(RestAction.DELETE, /\/tooling\/sobjects\//, undefined, { code: 204 });
+  const deleteOk = () => mockOrg.onRequest('DELETE', /\/tooling\/sobjects\//, () => undefined);
 
   it('deletes each ApexCodeCoverageAggregate record through the tooling API', async () => {
     noPendingTests();
@@ -39,10 +41,27 @@ describe('apex coverage clear Tests', () => {
       'Done.',
     ]);
     expect(deletes().map((c) => c.url)).to.deep.equal([
-      `${mockOrg.baseUrl}/tooling/sobjects/ApexCodeCoverageAggregate/715000000000001/`,
-      `${mockOrg.baseUrl}/tooling/sobjects/ApexCodeCoverageAggregate/715000000000002/`,
+      `${SfConnection.baseUrl(org.getConnection())}/tooling/sobjects/ApexCodeCoverageAggregate/715000000000001`,
+      `${SfConnection.baseUrl(org.getConnection())}/tooling/sobjects/ApexCodeCoverageAggregate/715000000000002`,
     ]);
     expect(mockOrg.soql).to.include('SELECT Id FROM ApexCodeCoverageAggregate ');
+  });
+
+  it('returns the deleted record ids as the result', async () => {
+    noPendingTests();
+    deleteOk();
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [{ Id: '715000000000001' }, { Id: '715000000000002' }], {
+      tooling: true,
+    });
+
+    const { result } = await runCommand(Clear, [], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      deleted: [
+        { type: 'ApexCodeCoverageAggregate', id: '715000000000001' },
+        { type: 'ApexCodeCoverageAggregate', id: '715000000000002' },
+      ],
+    });
   });
 
   it('does nothing when there is no coverage data', async () => {
@@ -86,7 +105,7 @@ describe('apex coverage clear Tests', () => {
     expect(exitCode).to.equal(0);
     expect(logs).to.include('Clearing 1 ApexCodeCoverage records...');
     expect(deletes()).to.have.length(1);
-    expect(deletes()[0].url).to.match(/\/tooling\/sobjects\/ApexCodeCoverage\/714000000000001\/$/);
+    expect(deletes()[0].url).to.match(/\/tooling\/sobjects\/ApexCodeCoverage\/714000000000001$/);
     expect(mockOrg.soql.filter((q) => q.includes('FROM ApexCodeCoverage'))).to.have.length(2);
   });
 
@@ -109,13 +128,15 @@ describe('apex coverage clear Tests', () => {
   it('reports an error when a delete fails', async () => {
     noPendingTests();
     mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [{ Id: '715000000000001' }], { tooling: true });
-    mockOrg.onRest(RestAction.DELETE, /\/tooling\/sobjects\//, 'ENTITY_IS_DELETED', { code: 404 });
+    mockOrg.onRequest('DELETE', /\/tooling\/sobjects\//, () => {
+      throw Object.assign(new Error('entity is deleted'), { errorCode: 'ENTITY_IS_DELETED', name: 'ENTITY_IS_DELETED' });
+    });
 
     const { logs, warnings, exitCode } = await runCommand(Clear, [], $$, mockOrg);
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.have.length(1);
-    expect(warnings[0]).to.include('404');
+    expect(warnings[0]).to.include('entity is deleted');
     expect(logs).to.include('Clearing Code Coverage Data.');
     expect(logs.some((l) => /^Clearing 1 \w+ records\.\.\.$/.test(l))).to.be.true;
     expect(logs).to.not.include('Cleared.');

@@ -4,6 +4,14 @@ import { DeltaOptions } from './delta-options.js';
 import { OptionsFactory } from './options-factory.js';
 import Constants from './constants.js';
 
+// The counts returned by DeltaProvider.run
+export type DeltaResult = {
+  Copy: number;
+  Del: number;
+  None: number;
+  Ign: number;
+};
+
 export abstract class DeltaCommandBase extends CommandBase {
   public static getFlagsConfig(flagsConfig: any): any {
     if (!flagsConfig) {

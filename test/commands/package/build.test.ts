@@ -20,4 +20,9 @@ describe('package build Tests', () => {
     expect(logs).to.include('Done.');
     expect(cmdStubs.info.args.map((a) => a[0] as string)).to.deep.equal([String(Build.description)]);
   });
+
+  it('returns its description as the result', async () => {
+    const { result } = await runCommand(Build, [], $$, mockOrg);
+    expect(result).to.deep.equal({ message: String(Build.description) });
+  });
 });

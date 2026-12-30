@@ -183,6 +183,15 @@ describe('admin user access command Tests', () => {
     expect(sheets.Service.slice(1).map((r) => r[0])).to.deep.equal(['alice@test.org', 'bob@test.org']);
   });
 
+  it('returns the report path and the sheet names as the result', async () => {
+    mockStandardOrg();
+
+    const { result, exitCode } = await runCommand(Access, ['-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPath: path.resolve(reportPath), sheets: ['Sales', 'Service'] });
+  });
+
   it('uses one query per kind instead of one per app / permission set', async () => {
     mockStandardOrg();
 

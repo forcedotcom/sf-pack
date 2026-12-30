@@ -1,11 +1,11 @@
-import path from 'node:path';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
-import { Office } from '../../helpers/office.js';
 import { SfQuery } from '../../helpers/sf-query.js';
 import Constants from '../../helpers/constants.js';
 
-export default class Usage extends CommandBase {
+export type UsageResult = { reportPath: string; sheets: string[] };
+
+export default class Usage extends CommandBase<UsageResult> {
   public static description = CommandBase.messages.getMessage('schema.usage.commandDescription');
 
   public static defaultReportPath = 'CustomFieldUsage-{ORG}.xlsx';
@@ -36,7 +36,7 @@ export default class Usage extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<UsageResult | undefined> {
     const { flags } = await this.parse(Usage);
 
     const customObjects: string[] = [];
@@ -106,16 +106,14 @@ export default class Usage extends CommandBase {
       workbookMap.set(usageObjectNames.get(nameOrId) ?? nameOrId, usageData);
     }
 
-    const reportPath = path
-      .resolve((flags.report as string) || Usage.defaultReportPath)
-      .replace(/\{ORG\}/, this.orgAlias ?? '');
+    const reportPath = this.resolveReportPath(flags.report as string, Usage.defaultReportPath);
 
-    this.UX.log(`Writing CustomField usage report: ${reportPath}`);
     try {
-      Office.writeXlxsWorkbook(workbookMap, reportPath);
+      this.writeWorkbook(workbookMap, reportPath, 'Writing CustomField usage report');
     } catch (err) {
       this.UX.log('Error writing usage report: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       throw err;
     }
+    return { reportPath, sheets: Array.from(workbookMap.keys()) };
   }
 }

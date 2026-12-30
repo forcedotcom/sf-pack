@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { DeltaOptions } from '../../src/helpers/delta-options.js';
 import { DeltaCommandBase } from '../../src/helpers/delta-command.js';
 import { Delta, DeltaProvider } from '../../src/helpers/delta-provider.js';
@@ -240,11 +241,30 @@ describe('DeltaProvider.diffWithForce Tests', () => {
   });
   // SKIPPED: src bug - a forced file reported as D is yielded as D and then again as A by the trailing loop
   // in diffWithForce (it is never added to 'seen'), so it is both deleted and added.
-  it.skip('keeps a forced deleted file as deleted', async () => {
+  it('keeps a forced deleted file as deleted', async () => {
     expect(await run([new Delta(kind.D, inside)], [inside])).to.deep.equal([[kind.D, inside]]);
   });
   it('passes through deltas that are not forced', async () => {
     const other = path.join(source, 'Other.cls');
     expect(await run([new Delta(kind.M, other)], [])).to.deep.equal([[kind.M, other]]);
+  });
+});
+
+describe('DeltaProvider.logMessage console Tests', () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+  it('writes console messages to the console', async () => {
+    const log = sinon.stub(console, 'log');
+    await new TestDeltaProvider().logMessage('shown', true);
+    expect(log.calledOnceWith('shown')).to.be.true;
+  });
+  it('writes nothing to the console when isConsoleQuiet is set', async () => {
+    const log = sinon.stub(console, 'log');
+    const provider = new TestDeltaProvider();
+    provider.isConsoleQuiet = true;
+    provider.deltaOptions.logAllMessagesToConsole = true;
+    await provider.logMessage('hidden', true);
+    expect(log.called).to.be.false;
   });
 });

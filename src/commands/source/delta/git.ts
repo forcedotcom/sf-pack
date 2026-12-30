@@ -1,11 +1,13 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import Utils from '../../../helpers/utils.js';
-import { DeltaCommandBase } from '../../../helpers/delta-command.js';
+import { DeltaCommandBase, DeltaResult } from '../../../helpers/delta-command.js';
 import { DeltaProvider, Delta } from '../../../helpers/delta-provider.js';
 import { DeltaOptions } from '../../../helpers/delta-options.js';
 
-export default class Git extends CommandBase {
+export type GitResult = DeltaResult;
+
+export default class Git extends CommandBase<GitResult> {
   public static description = CommandBase.messages.getMessage('source.delta.git.commandDescription');
 
   public static examples = [
@@ -60,12 +62,12 @@ export default class Git extends CommandBase {
   protected name = 'git';
   protected deltas = new Map<string, string>();
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<GitResult | undefined> {
     const { flags } = await this.parse(Git);
     if (flags.options) {
       // A missing options file is created with the defaults and the command stops
       if (!(await this.loadOptionsFile(DeltaOptions, flags.options as string))) {
-        return;
+        return undefined;
       }
       const ignored = DeltaCommandBase.getIgnoredFlags(flags, 'git');
       if (ignored.length) {
@@ -83,6 +85,7 @@ export default class Git extends CommandBase {
 
     const provider = new Git.gitDeltaProvider();
     provider.debugLog = (message: string): void => this.debug(message);
-    await provider.run(deltaOptions);
+    provider.isConsoleQuiet = this.jsonEnabled();
+    return (await provider.run(deltaOptions)) as GitResult;
   }
 }

@@ -93,7 +93,7 @@ export default class SchemaOptions extends OptionsBase {
       this.includeValidationRules = options.includeValidationRules;
     }
     if (options.outputDefMap) {
-      this.outputDefMap = new Map(options.outputDefMap);
+      this.outputDefMap = this.entriesToMap(options.outputDefMap);
     }
     return Promise.resolve();
   }
@@ -105,7 +105,7 @@ export default class SchemaOptions extends OptionsBase {
         includeCustomObjectNames: this.includeCustomObjectNames ? this.includeCustomObjectNames : [],
         excludeFieldIfTrueFilter: this.excludeFieldIfTrueFilter ? this.excludeFieldIfTrueFilter : '',
         includeValidationRules: this.includeValidationRules ? true : false,
-        outputDefMap: Array.from(this.outputDefMap.entries()),
+        outputDefMap: this.mapToEntries(this.outputDefMap),
       },
       null,
       SfCore.jsonSpaces

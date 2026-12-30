@@ -41,6 +41,8 @@ export abstract class DeltaProvider {
   public logFilePath: string | undefined;
   // Receives the non-console log lines when no log file is configured
   public debugLog: ((message: string) => void) | undefined;
+  // No console output (e.g. with --json, where stdout must be only the JSON)
+  public isConsoleQuiet = false;
 
   public abstract name: string;
   public abstract deltaLineToken: string;
@@ -386,8 +388,11 @@ export abstract class DeltaProvider {
   public async *diffWithForce(source: string, forceSet: Set<string>): AsyncGenerator<Delta, void, void> {
     const seen = new Set<string>();
     for await (const delta of this.diff(source)) {
-      if (forceSet.has(delta.deltaFile) && delta.deltaKind !== DeltaProvider.deltaTypeKind.D) {
+      if (forceSet.has(delta.deltaFile)) {
+        // a forced file the provider reports as deleted stays deleted
         seen.add(delta.deltaFile);
+      }
+      if (forceSet.has(delta.deltaFile) && delta.deltaKind !== DeltaProvider.deltaTypeKind.D) {
         await this.logMessage(`Forced: ${delta.deltaFile}`);
         yield new Delta(DeltaProvider.deltaTypeKind.A, delta.deltaFile);
       } else {
@@ -436,7 +441,7 @@ export abstract class DeltaProvider {
     } else if (this.debugLog) {
       this.debugLog(typeof message === 'string' ? message : JSON.stringify(message));
     }
-    if (includeConsole || this.deltaOptions.logAllMessagesToConsole) {
+    if (!this.isConsoleQuiet && (includeConsole || this.deltaOptions.logAllMessagesToConsole)) {
       /* eslint-disable-next-line no-console */
       console.log(message);
     }

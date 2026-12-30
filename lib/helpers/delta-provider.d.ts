@@ -15,6 +15,7 @@ export declare abstract class DeltaProvider {
     deltaOptions: DeltaOptions;
     logFilePath: string | undefined;
     debugLog: ((message: string) => void) | undefined;
+    isConsoleQuiet: boolean;
     abstract name: string;
     abstract deltaLineToken: string;
     abstract deltas: Map<string, any>;

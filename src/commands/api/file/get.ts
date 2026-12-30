@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
-import { FileBase } from '../../../helpers/file-base.js';
-import Utils, { RestResult } from '../../../helpers/utils.js';
-import { ApiKind } from '../../../helpers/sf-client.js';
+import { FileActionResult, FileBase } from '../../../helpers/file-base.js';
+import Utils from '../../../helpers/utils.js';
+import SfConnection from '../../../helpers/sf-connection.js';
 
 
 export default class Get extends FileBase {
@@ -31,7 +31,7 @@ export default class Get extends FileBase {
     this.flags = (await this.parse(Get))?.flags;
   }
 
-  protected async doFileAction(recordRaw: object): Promise<RestResult> {
+  protected async doFileAction(recordRaw: object): Promise<FileActionResult> {
     this.debug(`GETting: ${this.metadataType} `);
     this.debug(`GETting: ${JSON.stringify(recordRaw)}`);
 
@@ -42,20 +42,28 @@ export default class Get extends FileBase {
       this.raiseError('No Id column found in records file');
     }
 
-    const result = await this.sfClient.getById(this.metadataName, id, ApiKind.DEFAULT)
-  
-    if (result.isError) {
-      const errorMessage = `Error GETting: (${this.counter}) ${id} (${result.code as number}) => ${result.body as string}}`;
+    let content: Buffer;
+    try {
+      content = await SfConnection.getBlob(
+        this.requiredOrg.getConnection(),
+        this.metadataType,
+        id,
+        this.metadataInfo.DataName as string
+      );
+    } catch (err) {
+      const error = err as { errorCode?: string; name?: string; message?: string };
+      const errorMessage = `Error GETting: (${this.counter}) ${id} (${error.errorCode ?? error.name ?? 'Error'}) => ${
+        error.message ?? String(err)
+      }`;
       this.errors.push(errorMessage);
       this.debug(errorMessage);
-      return result;
+      return { id, isError: true, code: error.errorCode, body: error.message };
     }
-    
-    const content = result.getContent();
-    if (!this.filesPath || !result.id) {
+
+    if (!this.filesPath) {
       this.raiseError('No files path (-f) or file Id available to write the file.');
     }
-    let outFilePath: string = path.join(this.filesPath, result.id);
+    let outFilePath: string = path.join(this.filesPath, id);
     if(this.flags.ext) {
       const ext = record[this.flags.ext] as string;
       if(ext) {
@@ -70,9 +78,10 @@ export default class Get extends FileBase {
       }
     }
     // optionally append file ext
-    await Utils.writeFile(outFilePath, result.isBinary ? content: JSON.stringify(content));
+    await Utils.writeFile(outFilePath, content);
+    this.files.push(outFilePath);
     
-    this.UX.log(`(${this.counter}) ${result.isError ? 'FAILED: ' + result.id : 'wrote: ' + outFilePath}`);
-    return result;
+    this.UX.log(`(${this.counter}) wrote: ${outFilePath}`);
+    return { id, isError: false };
   }
 }

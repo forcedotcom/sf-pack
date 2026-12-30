@@ -205,6 +205,14 @@ describe('Scaffold Tests', function () {
       expect(meta).to.contain('<status>Active</status>');
     });
 
+    it('returns the paths of the files written as the result', async () => {
+      mockOrg.onDescribe('Template__c', templateObject);
+      const { result } = await runCommand(Scaffold, ['-s', 'Template__c'], $$, mockOrg);
+
+      const prefix = './force-app/main/default/classes/';
+      expect(result).to.deep.equal({ files: [`${prefix}TemplateTest.cls`, `${prefix}TemplateTest.cls-meta.xml`] });
+    });
+
     it('describes a repeated SObject only once (schema cache hits)', async () => {
       mockOrg.onDescribe('Template__c', templateObject);
       const { exitCode } = await runCommand(Scaffold, ['-s', 'Template__c,Template__c'], $$, mockOrg);
@@ -258,7 +266,7 @@ describe('Scaffold Tests', function () {
       expect(JSON.parse(await fs.readFile(optionsFile, 'utf8'))).to.be.an('object');
       expect(mockOrg.describeCalls).to.deep.equal([]);
       expect(mockOrg.soql).to.deep.equal([]);
-      expect(mockOrg.restCalls).to.deep.equal([]);
+      expect(mockOrg.connectionRequests).to.deep.equal([]);
       expect(await Utils.pathExists(path.join(work, classDir))).to.be.false;
     });
 

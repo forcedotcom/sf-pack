@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import { readFile, utils } from 'xlsx';
@@ -57,6 +58,19 @@ describe('apex coverage report Tests', () => {
     await fs.rm(reportPath, { force: true });
   });
 
+  it('returns the report path and the sheet names as the result', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, coverageRows, { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, [failureRow]);
+
+    const { result } = await runCommand(Report, ['-r', reportPath], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      reportPath: path.resolve(reportPath),
+      sheets: [`${mockOrg.testData.username} Code Coverage`.slice(0, 31), 'Code Coverage Details', 'Apex Test Failures'],
+    });
+  });
+
   it('writes coverage, details and failures sheets', async () => {
     mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
     mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, coverageRows, { tooling: true });
@@ -69,7 +83,7 @@ describe('apex coverage report Tests', () => {
     expect(logs).to.deep.equal([
       'Checking for pending tests...',
       'Getting Code Coverage Report Data.',
-      `${reportPath} written.`,
+      `${path.resolve(reportPath)} written.`,
       'Done.',
     ]);
 
@@ -127,6 +141,28 @@ describe('apex coverage report Tests', () => {
     expect(sheet('Apex Test Failures')).to.have.length(1);
   });
 
+  it('replaces {ORG} in the -r path with the org alias', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, []);
+    const orgReportPath = path.resolve(
+      Setup.suiteTmp('apex-coverage-report', `report-${mockOrg.testData.username}.xlsx`)
+    );
+    await fs.rm(orgReportPath, { force: true });
+
+    const { exitCode, logs } = await runCommand(
+      Report,
+      ['-r', Setup.suiteTmp('apex-coverage-report', 'report-{ORG}.xlsx')],
+      $$,
+      mockOrg
+    );
+
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`${orgReportPath} written.`);
+    expect((await fs.stat(orgReportPath)).isFile()).to.be.true;
+    await fs.rm(orgReportPath, { force: true });
+  });
+
   it('waits for running tests and then reports', async () => {
     const counts = [2, 0];
     mockOrg.onQuery(/FROM ApexTestQueueItem/, () => new Array<unknown>(counts.shift() ?? 0).fill(queueItem));
@@ -137,7 +173,7 @@ describe('apex coverage report Tests', () => {
 
     expect(exitCode).to.equal(0);
     expect(counts).to.deep.equal([]);
-    expect(logs).to.include(`${reportPath} written.`);
+    expect(logs).to.include(`${path.resolve(reportPath)} written.`);
   });
 
   it('errors when tests are still running after the wait expires', async () => {

@@ -102,6 +102,15 @@ export abstract class OptionsBase {
     }
   }
 
+  // A Map is stored in the options file as an array of [key, value] entries
+  protected mapToEntries<K, V>(map: Map<K, V> | undefined): Array<[K, V]> {
+    return map ? Array.from(map.entries()) : [];
+  }
+
+  protected entriesToMap<K, V>(entries: Iterable<readonly [K, V]> | null | undefined): Map<K, V> {
+    return new Map(entries ?? []);
+  }
+
   protected setCurrentVersion(): void {
     this.version = this.currentVersion;
   }

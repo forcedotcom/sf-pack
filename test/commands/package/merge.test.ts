@@ -56,6 +56,11 @@ describe('package merge Tests', () => {
     expect(await members(source, 'ApexClass')).to.deep.equal(['ApexClass4', 'ApexClass5', 'ApexClass6']);
   });
 
+  it('returns the merged files and compare flag as the result', async () => {
+    const { result } = await runCommand(Merge, ['-s', source, '-d', destination], $$, mockOrg);
+    expect(result).to.deep.equal({ source, destination, compare: false });
+  });
+
   it('removes common members from both packages with --compare', async () => {
     const before = await members(destination, 'CustomObject');
     expect(before).to.include('Common__c');

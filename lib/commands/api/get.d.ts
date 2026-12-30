@@ -1,5 +1,9 @@
 import { CommandBase } from '../../helpers/command-base.js';
-export default class Get extends CommandBase {
+export type ApiGetResult = {
+    ids: string[];
+    files: string[];
+};
+export default class Get extends CommandBase<ApiGetResult> {
     static description: string;
     static examples: string[];
     static readonly flags: {
@@ -8,5 +12,5 @@ export default class Get extends CommandBase {
         file: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
         tooling: import("@oclif/core/interfaces").BooleanFlag<boolean>;
     };
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<ApiGetResult>;
 }

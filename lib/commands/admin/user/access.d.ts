@@ -1,5 +1,9 @@
 import { CommandBase } from '../../../helpers/command-base.js';
-export default class Access extends CommandBase {
+export type AccessResult = {
+    reportPath: string;
+    sheets: string[];
+};
+export default class Access extends CommandBase<AccessResult> {
     static description: string;
     static defaultReportPath: string;
     static examples: string[];
@@ -20,5 +24,5 @@ export default class Access extends CommandBase {
     }>) => Promise<any[]>): Promise<Map<string, any[]>>;
     private static idKey;
     private static chunk;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<AccessResult>;
 }

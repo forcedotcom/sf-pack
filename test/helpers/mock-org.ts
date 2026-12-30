@@ -1,10 +1,12 @@
 import path from 'node:path';
+import { Duplex } from 'node:stream';
 import { createRequire } from 'node:module';
 import { MetadataApi } from '@jsforce/jsforce-node/lib/api/metadata.js';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
 import { Org } from '@salesforce/core';
 import SfProject from '../../src/helpers/sf-project.js';
-import Utils, { HttpResponse, RestAction } from '../../src/helpers/utils.js';
+import Utils from '../../src/helpers/utils.js';
+import SfConnection from '../../src/helpers/sf-connection.js';
 
 /**
  * A TestContext that also clears @salesforce/core's cached encryption key after each test.
@@ -39,26 +41,11 @@ export class MockTestContext extends TestContext {
 export const API_VERSION = '60.0';
 
 export type QueryRecords = any[] | ((soql: string) => any[]);
-export type RestBody = unknown;
 
 export type QueryOptions = {
   tooling?: boolean;
   /** Return the records in pages of this size (nextRecordsUrl / queryMore), like the real API does */
   pageSize?: number;
-}
-
-export type RestOptions = {
-  code?: number;
-  isError?: boolean;
-  contentType?: string;
-  headers?: Record<string, string>;
-}
-
-export type RestCall = {
-  action: RestAction;
-  url: string;
-  data: any;
-  headers: any;
 }
 
 type QueryRoute = {
@@ -68,17 +55,10 @@ type QueryRoute = {
   pageSize?: number;
 }
 
-type RestRoute = {
-  action?: RestAction;
-  pattern: RegExp;
-  body: RestBody;
-  options: RestOptions;
-}
-
 /**
  * Fakes a Salesforce org for unit tests.
  * SOQL (Connection.request) is answered by onQuery routes.
- * REST calls (Utils.httpTransport) are answered by onRest routes.
+ * Raw connection requests (sobject update/destroy, blobs, tooling) and SfConnection.fetch (multipart) are answered by onRequest routes.
  * Metadata API calls are answered by stubMetadata.
  * Requests without a matching route throw with the SOQL / URL in the message.
  */
@@ -87,7 +67,6 @@ export class MockOrg {
   public readonly soql: string[] = [];
   /** Locators of the queryMore (nextRecordsUrl) requests seen by the mock */
   public readonly queryMoreLocators: string[] = [];
-  public readonly restCalls: RestCall[] = [];
   /** Names of the sobjects passed to Connection.describe (see onDescribe) */
   public readonly describeCalls: string[] = [];
 
@@ -96,7 +75,6 @@ export class MockOrg {
 
   private queryRoutes: QueryRoute[] = [];
   private requestRoutes: Array<{ pattern: RegExp; method?: string; handler: (request: any) => any }> = [];
-  private restRoutes: RestRoute[] = [];
   private describeRoutes = new Map<string, any>();
   /** Pages still to be served by queryMore, by query locator */
   private pendingPages = new Map<string, { records: any[]; totalSize: number; pageSize: number }>();
@@ -112,32 +90,34 @@ export class MockOrg {
     return `${this.instanceUrl}/services/data/v${API_VERSION}`;
   }
 
-  private static toHttpResponse(body: any, options: RestOptions): HttpResponse {
-    const statusCode = options.code ?? (options.isError ? 400 : body === undefined ? 204 : 200);
-    let contentType = options.contentType;
-    let payload: Buffer | undefined;
-    if (Buffer.isBuffer(body)) {
-      contentType ??= 'application/octet-stream';
-      payload = body;
-    } else if (typeof body === 'string') {
-      contentType ??= 'text/plain';
-      payload = Buffer.from(body);
-    } else if (body !== undefined) {
-      contentType ??= 'application/json';
-      payload = Buffer.from(JSON.stringify(body));
-    }
-    const headers: Record<string, string> = {
-      ...(contentType ? { 'content-type': contentType } : {}),
-      ...options.headers,
-    };
-    const isError = options.isError ?? statusCode >= 300;
-    if (isError) {
-      return { statusCode, headers, errorMessage: payload ? payload.toString('utf8') : `status ${statusCode}` };
-    }
-    return { statusCode, headers, body: statusCode === 204 ? undefined : payload };
+  // jsforce's request() returns a StreamPromise: give the fake promise a stream() of the same result.
+  // Like jsforce's (duplexify) stream, it is a Duplex whose writable side never ends - waiting for the whole
+  // stream to finish hangs on a real org, and must hang here too.
+  private static withStream(promise: Promise<any>): Promise<any> {
+    const toChunk = (value: any): Buffer | string =>
+      Buffer.isBuffer(value) || typeof value === 'string' ? value : JSON.stringify(value ?? '');
+    return Object.assign(promise, {
+      stream: (): Duplex => {
+        const stream = new Duplex({
+          read(): void {},
+          write(_chunk, _encoding, callback): void {
+            callback();
+          },
+        });
+        promise.then(
+          (value) => {
+            stream.push(toChunk(value));
+            stream.push(null);
+          },
+          // the promise carries the error - the stream just ends
+          () => stream.push(null)
+        );
+        return stream;
+      },
+    });
   }
 
-  /** Stubs auth, connection requests, HTTP and sleep. Returns the Org. */
+  /** Stubs auth, connection requests, multipart fetch and sleep. Returns the Org. */
   public async init(): Promise<Org> {
     // @salesforce/core 9 queries Organization (determineOrg) whenever the auth file has no namespacePrefix.
     // A real, already-identified org without a namespace stores null, so do the same to skip that query.
@@ -145,10 +125,9 @@ export class MockOrg {
     this.testData.getConfig = async () => ({ ...(await getConfig()), namespacePrefix: null });
     await this.$$.stubAuths(this.testData);
 
-    this.$$.fakeConnectionRequest = (request: any): Promise<any> => this.handleConnectionRequest(request);
-    this.$$.SANDBOX.stub(Utils, 'httpTransport').callsFake((action, url, data, headers) =>
-      this.handleRest(action, url, data, headers)
-    );
+    this.$$.fakeConnectionRequest = (request: any): Promise<any> =>
+      MockOrg.withStream(this.handleConnectionRequest(request));
+    this.$$.SANDBOX.stub(SfConnection, 'fetch').callsFake((input, init) => this.handleFetch(input, init));
     this.$$.SANDBOX.stub(Utils, 'sleep').resolves();
 
     return Org.create({ aliasOrUsername: this.testData.username });
@@ -160,23 +139,19 @@ export class MockOrg {
     return this;
   }
 
-  /**
-   * Answer REST calls whose URL matches the regex (and action, if given). Routes added first win.
-   * Objects become JSON, strings become text/plain, Buffers become application/octet-stream.
-   * A code >= 300 or isError makes an error response whose message is the stringified body.
-   */
-  public onRest(action: RestAction | undefined, pattern: RegExp, body: RestBody, options: RestOptions = {}): this {
-    this.restRoutes.push({ action, pattern, body, options });
-    return this;
-  }
-
   /** Answer Connection.describe(objectName). The result may be a function of the name; an Error result is rejected. */
   public onDescribe(objectName: string, result: any): this {
     this.describeRoutes.set(objectName, result);
     return this;
   }
 
-  /** Answer a raw connection request (e.g. sobject insert) whose URL matches. Handler gets the jsforce request. */
+  /**
+   * Answer a raw connection request (e.g. sobject insert/update/destroy, a blob) whose URL matches. Routes added first win.
+   * The handler gets the jsforce request ({method, url, headers, body}); a thrown error rejects the request.
+   * request(...).stream() yields the handler result (Buffers and strings as-is, anything else as JSON).
+   * SfConnection.fetch (multipart upload) uses these routes too; there the handler gets {method, url, headers, body: FormData}
+   * and may return a Response (anything else becomes a 201 JSON response).
+   */
   public onRequest(method: string | undefined, pattern: RegExp, handler: (request: any) => any): this {
     this.requestRoutes.push({ method, pattern, handler });
     return this;
@@ -188,6 +163,19 @@ export class MockOrg {
       Promise.resolve(typeof result === 'function' ? (result as (...a: unknown[]) => any)(...args) : result)
     );
     return this;
+  }
+
+  private async handleFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    const url = input instanceof Request ? input.url : input.toString();
+    const method = init?.method ?? 'GET';
+    const route = this.requestRoutes.find((r) => (!r.method || r.method === method) && r.pattern.test(url));
+    if (!route) {
+      throw new Error(`MockOrg: unmocked fetch: ${method} ${url}`);
+    }
+    const request = { method, url, headers: init?.headers, body: init?.body };
+    this.connectionRequests.push(request);
+    const result = await route.handler(request);
+    return result instanceof Response ? result : new Response(JSON.stringify(result ?? {}), { status: 201 });
   }
 
   private queryMore(locator: string, isTooling: boolean): Promise<any> {
@@ -217,7 +205,8 @@ export class MockOrg {
     const url = new URL((typeof request === 'string' ? request : request.url) as string);
     const soql = url.searchParams.get('q');
     // queryMore: the locator of a nextRecordsUrl handed out earlier
-    const moreMatch = url.pathname.match(/\/query(?:All)?\/([^/?]+)$/);
+    // (not a Bulk API 2.0 query job: .../jobs/query/<id>)
+    const moreMatch = url.pathname.match(/(?<!\/jobs)\/query(?:All)?\/([^/?]+)$/);
     if (!soql && moreMatch) {
       return this.queryMore(moreMatch[1], url.pathname.includes('/tooling/'));
     }
@@ -253,26 +242,16 @@ export class MockOrg {
     );
     if (reqRoute) {
       this.connectionRequests.push(request);
-      return Promise.resolve(reqRoute.handler(request));
+      try {
+        return Promise.resolve(reqRoute.handler(request));
+      } catch (err) {
+        return Promise.reject(err as Error);
+      }
     }
     // org.refreshAuth
     if (/^\/services\/data(\/v[\d.]+)?\/?$/.test(url.pathname)) {
       return Promise.resolve([{ version: API_VERSION }]);
     }
     return Promise.reject(new Error(`MockOrg: unmocked connection request: ${url.toString()}`));
-  }
-
-  private handleRest(action: RestAction, url: string, data: any, headers: any): Promise<HttpResponse> {
-    this.restCalls.push({ action, url, data, headers });
-    const route = this.restRoutes.find((r) => (!r.action || r.action === action) && r.pattern.test(url));
-    if (route) {
-      const body =
-        typeof route.body === 'function' ? (route.body as (u: string, d: any) => any)(url, data) : route.body;
-      return Promise.resolve(MockOrg.toHttpResponse(body, route.options));
-    }
-    if (action === RestAction.GET && url === `${this.instanceUrl}/services/data`) {
-      return Promise.resolve(MockOrg.toHttpResponse([{ version: API_VERSION }], {}));
-    }
-    return Promise.reject(new Error(`MockOrg: unmocked REST ${action} ${url}`));
   }
 }

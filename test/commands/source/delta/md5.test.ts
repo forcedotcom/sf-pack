@@ -147,6 +147,11 @@ describe('Md5DeltaProvider Tests', function () {
       expect(await fs.readFile(cmdMd5, 'utf8')).to.match(/one\.txt=[0-9a-f]{32}/);
     });
 
+    it('returns the copy metrics as the command result', async () => {
+      const { result } = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest], $$);
+      expect(result).to.deep.equal({ Copy: 1, Del: 0, None: 0, Ign: 0 });
+    });
+
     it('--check copies nothing and does not create the md5 file (dry run)', async () => {
       const result = await runCommand(Md5, ['-m', cmdMd5, '-s', cmdSrc, '-d', cmdDest, '--check'], $$);
       expect(result.error).to.be.undefined;
@@ -207,6 +212,11 @@ describe('Md5DeltaProvider Tests', function () {
         expect(await Utils.pathExists(optionsFile())).to.be.true;
         expect(await Utils.pathExists(cmdDest)).to.be.false;
         expect(await Utils.pathExists(cmdMd5)).to.be.false;
+      });
+
+      it('-o with a missing path returns the created options file path as the result', async () => {
+        const { result } = await runCommand(Md5, ['-o', optionsFile()], $$);
+        expect(result).to.deep.equal({ optionsFileCreated: optionsFile() });
       });
 
       it('-o with an existing file warns about the ignored flags and uses the file values', async () => {

@@ -1,10 +1,10 @@
 import { expect } from 'chai';
 import { Org } from '@salesforce/core';
-import Utils, { RestAction } from '../../src/helpers/utils.js';
-import { SfClient } from '../../src/helpers/sf-client.js';
+import Utils from '../../src/helpers/utils.js';
+import SfConnection from '../../src/helpers/sf-connection.js';
 import { SfQuery } from '../../src/helpers/sf-query.js';
 import { SfTasks } from '../../src/helpers/sf-tasks.js';
-import { MockOrg, MockTestContext, API_VERSION } from './mock-org.js';
+import { MockOrg, MockTestContext } from './mock-org.js';
 
 describe('MockOrg Tests', () => {
   const $$ = new MockTestContext();
@@ -53,32 +53,34 @@ describe('MockOrg Tests', () => {
     }
   });
 
-  it('Can answer REST calls', async () => {
+  it('Can answer raw connection requests', async () => {
     mockOrg
-      .onRest(RestAction.GET, /sobjects\/Lead\/describe/, { name: 'Lead' })
-      .onRest(RestAction.GET, /text/, 'hi')
-      .onRest(RestAction.GET, /bin/, Buffer.from([1, 2]))
-      .onRest(RestAction.GET, /missing/, { message: 'nope' }, { code: 404 });
-    const client = new SfClient(org);
-    expect(await client.getMaxApiVersion()).to.equal(API_VERSION);
+      .onRequest('GET', /sobjects\/Lead\/describe2$/, () => ({ name: 'Lead' }))
+      .onRequest('DELETE', /sobjects\/Lead\/00Q1$/, () => ({ id: '00Q1', success: true, errors: [] }))
+      .onRequest(undefined, /missing$/, () => {
+        throw new Error('nope');
+      });
+    const conn = org.getConnection();
+    const base = SfConnection.baseUrl(conn);
+    expect(await conn.request(`${base}/sobjects/Lead/describe2`)).to.deep.equal({ name: 'Lead' });
+    expect(await conn.sobject('Lead').destroy('00Q1')).to.deep.include({ id: '00Q1', success: true });
+    expect(mockOrg.connectionRequests).to.have.length(2);
+    expect(mockOrg.connectionRequests[1].method).to.equal('DELETE');
 
-    const base = await client.getBaseUri();
-    expect(base).to.equal(`${mockOrg.baseUrl}/`);
-    const json = await Utils.getRestResult(RestAction.GET, `${base}sobjects/Lead/describe`);
-    expect(json!.body!.name).to.equal('Lead');
-    expect((await Utils.getRestResult(RestAction.GET, `${base}text`))!.body).to.equal('hi');
-    expect((await Utils.getRestResult(RestAction.GET, `${base}bin`))!.isBinary).to.be.true;
-    const missing = await Utils.getRestResult(RestAction.GET, `${base}missing`);
-    expect(missing!.isError).to.be.true;
-    expect(missing!.code).to.equal(404);
-    expect(mockOrg.restCalls.length).to.be.greaterThan(3);
-
-    try {
-      await Utils.getRestResult(RestAction.GET, `${base}other`);
-      expect.fail();
-    } catch (err) {
-      expect((err as Error).message).to.contain('other');
+    for (const url of [`${base}/missing`, `${base}/other`]) {
+      try {
+        await conn.request(url);
+        expect.fail();
+      } catch (err) {
+        expect((err as Error).message).to.match(/nope|other/);
+      }
     }
+  });
+
+  it('Does not treat a Bulk API query job as queryMore', async () => {
+    mockOrg.onRequest('GET', /jobs\/query\/750x$/, () => ({ id: '750x', state: 'JobComplete' }));
+    const conn = org.getConnection();
+    expect(await conn.requestGet(`${SfConnection.baseUrl(conn)}/jobs/query/750x`)).to.deep.include({ id: '750x' });
   });
 
   it('Can stub metadata and sleep', async () => {

@@ -1,7 +1,9 @@
 import { CommandBase } from '../../../helpers/command-base.js';
+import { DeltaResult } from '../../../helpers/delta-command.js';
 import { Delta } from '../../../helpers/delta-provider.js';
 import { DeltaOptions } from '../../../helpers/delta-options.js';
-export default class Git extends CommandBase {
+export type GitResult = DeltaResult;
+export default class Git extends CommandBase<GitResult> {
     static description: string;
     static examples: string[];
     static gitDeltaProvider: {
@@ -16,6 +18,7 @@ export default class Git extends CommandBase {
             deltaOptions: DeltaOptions;
             logFilePath: string | undefined;
             debugLog: ((message: string) => void) | undefined;
+            isConsoleQuiet: boolean;
             run(deltaOptions: DeltaOptions): Promise<any>;
             readEntries(entriesFile: string): AsyncGenerator<string, void, void>;
             diffWithForce(source: string, forceSet: Set<string>): AsyncGenerator<Delta, void, void>;
@@ -36,5 +39,5 @@ export default class Git extends CommandBase {
     static readonly flags: any;
     protected name: string;
     protected deltas: Map<string, string>;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<GitResult | undefined>;
 }

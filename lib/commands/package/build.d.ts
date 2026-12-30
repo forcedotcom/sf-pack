@@ -1,5 +1,8 @@
 import { CommandBase } from '../../helpers/command-base.js';
-export default class Build extends CommandBase {
+export type BuildResult = {
+    message: string;
+};
+export default class Build extends CommandBase<BuildResult> {
     static description: string;
     static state: string;
     static hidden: boolean;
@@ -7,5 +10,5 @@ export default class Build extends CommandBase {
     static readonly flags: {
         [x: string]: import("@oclif/core/interfaces").OptionFlag<import("@salesforce/core").Org, import("@oclif/core/interfaces").CustomOptions> | import("@oclif/core/interfaces").Flag<any>;
     };
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<BuildResult | undefined>;
 }
