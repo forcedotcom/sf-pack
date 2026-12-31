@@ -1,6 +1,6 @@
 # sf-pack 3.0.0 changes
 
-This guide lists what changed in sf-pack commands between v2 and v3.0.0, command by command.
+This guide lists what changed in sf-pack commands between v2.X.X and v3.0.0, command by command.
 Version 3.0.0 is a major release with breaking changes, so read the first section before you upgrade.
 
 To see which version you have, run `sf plugins`.
