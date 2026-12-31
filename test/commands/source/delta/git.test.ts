@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import Setup from '../../../helpers/setup.js';
 import { MockTestContext } from '../../../helpers/mock-org.js';
 import { runCommand } from '../../../helpers/command-test.js';
@@ -237,6 +238,31 @@ describe('GitDeltaProvider Tests', function () {
       expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Bar.cls'))).to.be.false;
     });
 
+    it('returns the copy metrics as the command result', async () => {
+      const { result } = await runCommand(Git, ['-g', cmdGit, '-s', cmdSrc, '-d', cmdDest], $$);
+      expect(result).to.deep.equal({ Copy: 2, Del: 0, None: 0, Ign: 0 });
+    });
+
+    it('--check copies nothing to the destination (dry run)', async () => {
+      const { exitCode, error } = await runCommand(Git, ['-g', cmdGit, '-s', cmdSrc, '-d', cmdDest, '--check'], $$);
+      expect(error).to.be.undefined;
+      expect(exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.false;
+      expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls-meta.xml'))).to.be.false;
+    });
+
+    it('--check copies nothing when the settings come from an options file', async () => {
+      const optionsFile = path.join(cmdRoot, 'options.json');
+      await fs.writeFile(
+        optionsFile,
+        JSON.stringify({ deltaFilePath: cmdGit, source: cmdSrc, destination: cmdDest, version: 1 })
+      );
+      const { exitCode, error } = await runCommand(Git, ['-o', optionsFile, '-c'], $$);
+      expect(error).to.be.undefined;
+      expect(exitCode).to.equal(0);
+      expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.false;
+    });
+
     it('takes its settings (including the git file) from an options file', async () => {
       const optionsFile = path.join(cmdRoot, 'options.json');
       await fs.writeFile(
@@ -249,22 +275,102 @@ describe('GitDeltaProvider Tests', function () {
       expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.true;
     });
 
-    it('copies nothing when the git file does not exist', async () => {
-      const { exitCode, error, warnings, logs } = await runCommand(
+    it('fails with exit code 1 and copies nothing when the git file does not exist', async () => {
+      const { exitCode, warnings } = await runCommand(
         Git,
         ['-g', path.join(cmdRoot, 'missing.txt'), '-s', cmdSrc, '-d', cmdDest],
         $$
       );
-      // flags parsed and the command ran to completion; the provider rejected the missing git file
-      expect(error).to.be.undefined;
-      expect(exitCode).to.equal(0);
-      expect(warnings).to.deep.equal([]);
-      expect(logs).to.deep.equal(['Done.']);
+      expect(exitCode).to.equal(1);
+      expect(warnings).to.deep.equal([
+        'Invalid Command Options: No delta -g(it) file specified or specified file does not exist.',
+      ]);
       expect(await Utils.pathExists(cmdDest)).to.be.false;
     });
 
+    describe('options file and required values', () => {
+      const optionsFile = (): string => path.join(cmdRoot, 'options-new.json');
+
+      it('-o with a missing path creates the file with defaults and processes nothing', async () => {
+        const { error, exitCode } = await runCommand(Git, ['-o', optionsFile()], $$);
+        expect(error).to.be.undefined;
+        expect(exitCode).to.equal(0);
+        expect(await Utils.pathExists(optionsFile())).to.be.true;
+        expect(await Utils.pathExists(cmdDest)).to.be.false;
+      });
+
+      it('-o with a missing path returns the created options file path as the result', async () => {
+        const { result } = await runCommand(Git, ['-o', optionsFile()], $$);
+        expect(result).to.deep.equal({ optionsFileCreated: optionsFile() });
+      });
+
+      it('-o with an existing file warns about the ignored flags and uses the file values', async () => {
+        await fs.writeFile(
+          optionsFile(),
+          JSON.stringify({ deltaFilePath: cmdGit, source: cmdSrc, destination: cmdDest, version: 1 })
+        );
+        const otherDest = path.join(cmdRoot, 'other-dest');
+        const { error, warnings } = await runCommand(
+          Git,
+          ['-o', optionsFile(), '-s', path.join(cmdRoot, 'nope'), '-d', otherDest],
+          $$
+        );
+        expect(error).to.be.undefined;
+        expect(warnings.some((w) => w.includes('-o was specified: ignoring --source, --destination'))).to.be.true;
+        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.true;
+        expect(await Utils.pathExists(otherDest)).to.be.false;
+      });
+
+      it('-o with a file lacking the required values fails with Missing required value(s)', async () => {
+        await fs.writeFile(optionsFile(), JSON.stringify({ version: 1 }));
+        const { exitCode, warnings } = await runCommand(Git, ['-o', optionsFile()], $$);
+        expect(exitCode).to.equal(1);
+        expect(warnings.join('\n')).to.contain('Missing required value(s)');
+      });
+
+      it('fails with Missing required value(s) when -s, -d and -g are all missing', async () => {
+        const { exitCode, warnings } = await runCommand(Git, [], $$);
+        expect(exitCode).to.equal(1);
+        expect(warnings.join('\n')).to.contain('Missing required value(s)');
+      });
+
+      it('fails with Missing required value(s) when only -g is missing', async () => {
+        const { exitCode, warnings } = await runCommand(Git, ['-s', cmdSrc, '-d', cmdDest], $$);
+        expect(exitCode).to.equal(1);
+        expect(warnings.join('\n')).to.contain('Missing required value(s)');
+        expect(await Utils.pathExists(cmdDest)).to.be.false;
+      });
+    });
+
+    describe('failures and paths', () => {
+      afterEach(() => {
+        sinon.restore();
+      });
+
+      it('ends with exit code 1 when the provider diff throws', async () => {
+        sinon.stub(Git.gitDeltaProvider.prototype, 'diff').callsFake(async function* () {
+          yield* [];
+          throw new Error('diff boom');
+        });
+        const { exitCode } = await runCommand(Git, ['-g', cmdGit, '-s', cmdSrc, '-d', cmdDest], $$);
+        expect(exitCode).to.equal(1);
+        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.false;
+      });
+
+      it('places files at <dest>/<path relative to source> for a relative -s', async () => {
+        const relSrc = path.relative(process.cwd(), cmdSrc);
+        expect(path.isAbsolute(relSrc)).to.be.false;
+        const { error, exitCode } = await runCommand(Git, ['-g', cmdGit, '-s', relSrc, '-d', cmdDest], $$);
+        expect(error).to.be.undefined;
+        expect(exitCode).to.equal(0);
+        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.true;
+        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls-meta.xml'))).to.be.true;
+        expect(await Utils.pathExists(path.join(cmdDest, relSrc))).to.be.false;
+      });
+    });
+
     describe('flags (no options file)', () => {
-      const fooPath = (): string => path.join(cmdSrc, 'classes', 'Foo.cls');
+      const fooPath =(): string => path.join(cmdSrc, 'classes', 'Foo.cls');
 
       it('-i/--ignore excludes the files listed in the ignore file', async () => {
         const ignore = path.join(cmdRoot, 'ignore.txt');
@@ -284,7 +390,7 @@ describe('GitDeltaProvider Tests', function () {
         expect(Utils.normalizePath(content.trim())).to.equal(Utils.normalizePath(gone));
       });
 
-      it('-f/--force removes the listed entries from the git deltas so they are not copied', async () => {
+      it('-f/--force copies the listed entries along with their sibling files', async () => {
         await fs.writeFile(
           cmdGit,
           `M	${fooPath()}${Constants.EOL}M	${path.join(cmdSrc, 'classes', 'Bar.cls')}${Constants.EOL}`
@@ -299,8 +405,8 @@ describe('GitDeltaProvider Tests', function () {
         expect(error).to.be.undefined;
         expect(exitCode).to.equal(0);
         expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Bar.cls'))).to.be.true;
-        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.false;
-        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls-meta.xml'))).to.be.false;
+        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.true;
+        expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls-meta.xml'))).to.be.true;
       });
 
       it('only copies the changed file without -a', async () => {

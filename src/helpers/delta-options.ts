@@ -12,7 +12,7 @@ export class DeltaOptions extends OptionsBase {
   public forceFile: string = null as any;
   public ignoreFile: string = null as any;
   public isDryRun = false;
-  public fullCopyDirNames: string[] =  Constants.DEFAULT_COPY_DIR_LIST;
+  public fullCopyDirNames: string[] = [...Constants.DEFAULT_COPY_DIR_LIST];
   public logAllMessagesToConsole = false;
 
   // Make sure we have a default ctor
@@ -54,7 +54,7 @@ export class DeltaOptions extends OptionsBase {
     this.forceFile = '';
     this.ignoreFile = '';
     this.isDryRun = false;
-    this.fullCopyDirNames = Constants.DEFAULT_COPY_DIR_LIST;
+    this.fullCopyDirNames = [...Constants.DEFAULT_COPY_DIR_LIST];
     return Promise.resolve();
   }
 }

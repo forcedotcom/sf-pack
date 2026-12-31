@@ -6,7 +6,9 @@ import { SfPermission } from '../../helpers/sf-permission.js';
 import { SfCore } from '../../helpers/sf-core.js';
 import Utils from '../../helpers/utils.js';
 
-export default class Permissions extends CommandBase {
+export type PermissionsResult = { packageFile: string; types: string[] };
+
+export default class Permissions extends CommandBase<PermissionsResult> {
   public static packageFileName = 'package-permissions.xml';
   public static description = CommandBase.messages.getMessage('package.permissions.commandDescription');
 
@@ -44,7 +46,7 @@ export default class Permissions extends CommandBase {
   protected namespaces!: Set<string>;
   protected packageFileName!: string;
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<PermissionsResult | undefined> {
     const { flags } = await this.parse(Permissions);
 
     // Gather metadata names to include
@@ -80,8 +82,7 @@ export default class Permissions extends CommandBase {
         for (const childName of metadata.childXmlNames) {
           if (this.metaNames.has(childName)) {
             // 'adopt' the childName as the xmlName to pull the child metadata
-            metadata.xmlName = childName;
-            describeMetadatas.add(metadata);
+            describeMetadatas.add({ ...metadata, xmlName: childName });
           }
         }
       }
@@ -97,6 +98,6 @@ export default class Permissions extends CommandBase {
     }
     // Write the final package
     await SfCore.writePackageFile(metadataMap, this.packageFileName);
-    return;
+    return { packageFile: this.packageFileName, types: Array.from(metadataMap.keys()) };
   }
 }

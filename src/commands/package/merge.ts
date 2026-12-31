@@ -2,7 +2,9 @@ import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import xmlMerge from '../../helpers/xml-merge.js';
 
-export default class Merge extends CommandBase {
+export type MergeResult = { source: string; destination: string; compare: boolean };
+
+export default class Merge extends CommandBase<MergeResult> {
   public static description = CommandBase.messages.getMessage('package.merge.commandDescription');
 
   public static examples = [
@@ -16,6 +18,7 @@ export default class Merge extends CommandBase {
     source: Flags.file({
       char: 's',
       required: true,
+      exists: true,
       description: CommandBase.messages.getMessage('package.merge.sourceFlagDescription'),
     }),
     destination: Flags.file({
@@ -31,8 +34,9 @@ export default class Merge extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<MergeResult | undefined> {
     const { flags } = await this.parse(Merge);
     await xmlMerge.mergeXmlFiles(flags.source as string, flags.destination as string, flags.compare as boolean, this.UX);
+    return { source: flags.source as string, destination: flags.destination as string, compare: !!flags.compare };
   }
 }

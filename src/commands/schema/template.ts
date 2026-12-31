@@ -8,7 +8,9 @@ import { TemplateOptions } from '../../helpers/template-options.js';
 import { SfCore } from '../../helpers/sf-core.js';
 import Utils from '../../helpers/utils.js';
 
-export default class Template extends CommandBase {
+export type TemplateResult = { reportPaths: string[] };
+
+export default class Template extends CommandBase<TemplateResult> {
   public static description = CommandBase.messages.getMessage('schema.template.commandDescription');
 
   public static defaultReportPath = 'DataTemplate-{ORG}.csv';
@@ -41,12 +43,20 @@ export default class Template extends CommandBase {
 
   protected options!: TemplateOptions;
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<TemplateResult | undefined> {
     const { flags } = await this.parse(Template);
-    // Read/Write the options file if it does not exist already
-    const options = await OptionsFactory.get(TemplateOptions, flags.options as string);
-    if (!options) {
-      this.raiseError('Unable to read options file.');
+    // A missing options file is created with the defaults and the command stops
+    let options: TemplateOptions | null;
+    if (flags.options) {
+      options = await this.loadOptionsFile(TemplateOptions, flags.options as string);
+      if (!options) {
+        return;
+      }
+    } else {
+      options = await OptionsFactory.get(TemplateOptions);
+      if (!options) {
+        this.raiseError('Unable to read options file.');
+      }
     }
     this.options = options;
 
@@ -54,7 +64,6 @@ export default class Template extends CommandBase {
     if (flags.metadata) {
       sortedTypeNames = new Set<string>((flags.metadata as string).split(','));
     }
-    // sortedTypeNames = new Set<string>(['Account', 'Case', 'Lead']);
 
     if(!sortedTypeNames?.size) {
       this.UX.log('Nothing to do - no Metadata Types specified (-m).');
@@ -117,12 +126,14 @@ export default class Template extends CommandBase {
     }
 
     const reportPathFlag = flags.report as string;
-    const reportFilePath = path.resolve(reportPathFlag || Template.defaultReportPath).replace(/\{ORG\}/, this.orgAlias ?? '');
+    const reportFilePath = this.resolveReportPath(reportPathFlag, Template.defaultReportPath);
     const ext = path.extname(reportFilePath);
     const fileName = reportFilePath.replace(ext,'');
 
+    const reportPaths: string[] = [];
     for( const metadataName of workbook.keys()) {
       const filePath = `${fileName}.${metadataName}${ext}`;
+      reportPaths.push(filePath);
       this.UX.log(`Writing ${filePath}`);
       await Utils.writeCSVFile(filePath, workbook.get(metadataName) ?? []);
     }
@@ -131,5 +142,6 @@ export default class Template extends CommandBase {
     if (flags.options) {
       await this.options.save(flags.options as string);
     }
+    return { reportPaths };
   }
 }

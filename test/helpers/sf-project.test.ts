@@ -8,7 +8,8 @@ import Setup from './setup.js';
 describe('PackageDirectory Tests', () => {
   it('Can Create instance', async () => {
     const results = new PackageDirectory();
-    expect(results).is.not.null;
+    expect(results.path).to.equal(null);
+    expect(results.default).to.equal(false);
   });
 });
 
@@ -20,11 +21,11 @@ describe('SfProject Tests', () => {
 
   it('default Works', async () => {
     const results = await SfProject.default();
-    expect(results.packageDirectories).to.not.be.null;
+    expect(results.packageDirectories).to.deep.include({ path: 'test/force-app', default: true });
   });
   it('It Can getDefaultDirectory', async () => {
     const results = await SfProject.default();
-    expect(results.getDefaultDirectory()).to.not.be.null;
+    expect(results.getDefaultDirectory()).to.equal('test/force-app');
   });
 
   describe('getDefaultDirectory', () => {

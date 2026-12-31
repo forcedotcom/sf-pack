@@ -1,19 +1,22 @@
 import { expect } from 'chai';
 import Execute from '../../../../src/commands/apex/coverage/execute.js';
 import { SfQuery } from '../../../../src/helpers/sf-query.js';
-import { RestAction } from '../../../../src/helpers/utils.js';
 import { MockOrg, MockTestContext } from '../../../helpers/mock-org.js';
 import { runCommand } from '../../../helpers/command-test.js';
 
 const queueItem = { ApexClassId: '01p000000000001' };
 const JOB_ID = '707000000000001';
 
+// Shaped like the error jsforce rejects with
+const httpError = (message: string, errorCode: string): Error =>
+  Object.assign(new Error(message), { errorCode, name: errorCode });
+
 describe('apex coverage execute Tests', () => {
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
 
   const queueRows = (counts: number[]) => () => new Array<unknown>(counts.shift() ?? 0).fill(queueItem);
-  const queueCalls = () => mockOrg.restCalls.filter((c) => c.action === RestAction.POST);
+  const queueCalls = () => mockOrg.connectionRequests.filter((c) => c.method === 'POST');
 
   beforeEach(async () => {
     mockOrg = new MockOrg($$);
@@ -24,7 +27,7 @@ describe('apex coverage execute Tests', () => {
     // pre-check sees 2 running then 0; after queueing the job is no longer Queued and the queue drains 1 -> 0
     mockOrg.onQuery(/FROM ApexTestQueueItem/, queueRows([2, 0, 1, 0]));
     mockOrg.onQuery(/FROM AsyncApexJob/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, JOB_ID);
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => JOB_ID);
 
     const { logs, warnings, exitCode } = await runCommand(Execute, ['-w', '5'], $$, mockOrg);
 
@@ -39,11 +42,12 @@ describe('apex coverage execute Tests', () => {
     ]);
     expect(queueCalls()).to.have.length(1);
     expect(queueCalls()[0].url).to.match(/\/tooling\/runTestsAsynchronous\/$/);
-    expect(queueCalls()[0].data).to.deep.equal({
+    expect(queueCalls()[0].headers).to.deep.equal({ 'content-type': 'application/json' });
+    expect(JSON.parse(queueCalls()[0].body as string)).to.deep.equal({
       classids: null,
       maxFailedTests: -1,
       testLevel: 'RunLocalTests',
-      skipCodeCoverage: true,
+      skipCodeCoverage: false,
     });
     expect(mockOrg.soql).to.include(`SELECT Id FROM AsyncApexJob WHERE Id = '${JOB_ID}' AND Status IN ('Queued')`);
     expect(mockOrg.soql.some((q) => q.endsWith(`AND ParentJobId = '${JOB_ID}'`))).to.be.true;
@@ -51,33 +55,50 @@ describe('apex coverage execute Tests', () => {
     expect(mockOrg.soql.filter((q) => !q.includes('ParentJobId') && q.includes('ApexTestQueueItem'))).to.have.length(2);
   });
 
+  it('returns the job id with no remaining tests once completed, or only the job id with -w 0', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM AsyncApexJob/, []);
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => JOB_ID);
+
+    const waited = await runCommand(Execute, ['-w', '5'], $$, mockOrg);
+    expect(waited.result).to.deep.equal({ jobId: JOB_ID, remaining: 0 });
+
+    const noWait = await runCommand(Execute, ['-w', '0'], $$, mockOrg);
+    expect(noWait.result).to.deep.equal({ jobId: JOB_ID });
+  });
+
   it('reports a 500 when queueing as a DailyAsyncApexTests limit error', async () => {
     mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, 'limit reached', { code: 500 });
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => {
+      throw httpError('limit reached', 'ERROR_HTTP_500');
+    });
 
     const { logs, warnings, exitCode } = await runCommand(Execute, [], $$, mockOrg);
 
     expect(warnings).to.deep.equal(['Unable to queue Apex Test(s) - check DailyAsyncApexTests limit.']);
     expect(exitCode).to.equal(1);
-    expect(logs).to.not.include('Apex Tests Queued');
+    expect(logs).to.deep.equal(['Checking for pending tests...', 'Done.']);
     expect(queueCalls()).to.have.length(1);
   });
 
   it('reports other queueing errors as a warning', async () => {
     mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, 'bad request', { code: 400 });
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => {
+      throw httpError('bad request', 'ERROR_HTTP_400');
+    });
 
     const { logs, warnings, exitCode } = await runCommand(Execute, [], $$, mockOrg);
 
     expect(warnings).to.have.length(1);
+    expect(warnings[0]).to.include('bad request');
     expect(warnings[0]).to.not.include('DailyAsyncApexTests');
     expect(exitCode).to.equal(1);
-    expect(logs).to.not.include('Apex Tests Queued');
+    expect(logs).to.deep.equal(['Checking for pending tests...', 'Done.']);
   });
 
   it('returns right after queueing with -w 0', async () => {
     mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, JOB_ID);
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => JOB_ID);
 
     const { logs, warnings, exitCode } = await runCommand(Execute, ['-w', '0'], $$, mockOrg);
 
@@ -95,7 +116,7 @@ describe('apex coverage execute Tests', () => {
       const queueSpy = $$.SANDBOX.spy(SfQuery, 'waitForApexTests');
       mockOrg.onQuery(/FROM ApexTestQueueItem/, queueRows([...new Array<number>(40).fill(3), 0, 0]));
       mockOrg.onQuery(/FROM AsyncApexJob/, []);
-      mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, JOB_ID);
+      mockOrg.onRequest('POST', /runTestsAsynchronous/, () => JOB_ID);
 
       const { logs, warnings, exitCode } = await runCommand(Execute, waitArgs, $$, mockOrg);
 
@@ -143,7 +164,7 @@ describe('apex coverage execute Tests', () => {
       return [queueItem, queueItem];
     });
     mockOrg.onQuery(/FROM AsyncApexJob/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, JOB_ID);
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => JOB_ID);
 
     const { logs, warnings, exitCode } = await runCommand(Execute, ['-w', '1'], $$, mockOrg);
 
@@ -170,7 +191,7 @@ describe('apex coverage execute Tests', () => {
     });
     mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
     mockOrg.onQuery(/FROM AsyncApexJob/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, JOB_ID);
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => JOB_ID);
 
     const { exitCode } = await runCommand(Execute, ['-w', '2'], $$, mockOrg);
 
@@ -183,7 +204,9 @@ describe('apex coverage execute Tests', () => {
 
   it('restores process.exitCode after the run', async () => {
     mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
-    mockOrg.onRest(RestAction.POST, /runTestsAsynchronous/, 'limit', { code: 500 });
+    mockOrg.onRequest('POST', /runTestsAsynchronous/, () => {
+      throw httpError('limit', 'ERROR_HTTP_500');
+    });
     const before = process.exitCode;
     const { exitCode } = await runCommand(Execute, ['-w', '0'], $$, mockOrg);
     expect(exitCode).to.equal(1);

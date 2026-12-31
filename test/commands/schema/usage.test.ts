@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { expect } from 'chai';
 import { readFile, utils } from 'xlsx';
 import Usage from '../../../src/commands/schema/usage.js';
@@ -7,9 +8,13 @@ import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 import Setup from '../../helpers/setup.js';
 
-describe('schema usage command Tests', () => {
+describe('schema usage command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('schema-usage');
+  });
+
   const $$ = new MockTestContext();
-  const reportPath = Setup.getTmpPath('schema-usage-report.xlsx');
+  const reportPath = Setup.suiteTmp('schema-usage', 'report.xlsx');
   let mockOrg: MockOrg;
 
   const readSheets = (): Record<string, string[][]> => {
@@ -22,7 +27,7 @@ describe('schema usage command Tests', () => {
   };
 
   beforeEach(async () => {
-    await Utils.mkDirPath(Setup.tmpPath);
+    await Utils.mkDirPath(Setup.suiteTmp('schema-usage'));
     mockOrg = new MockOrg($$);
     await mockOrg.init();
   });
@@ -74,7 +79,7 @@ describe('schema usage command Tests', () => {
 
     expect(warnings).to.deep.equal([]);
     expect(exitCode).to.equal(0);
-    expect(logs.some((l) => l.startsWith('Writing CustomField usage report: ') && l.endsWith('schema-usage-report.xlsx'))).to
+    expect(logs.some((l) => l.startsWith('Writing CustomField usage report: ') && l.endsWith(path.resolve(reportPath)))).to
       .be.true;
     expect(mockOrg.soql[0]).to.equal("SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName IN ('Widget')");
     const dependencyQueries = mockOrg.soql.filter((q) => q.includes('MetadataComponentDependency'));
@@ -90,6 +95,19 @@ describe('schema usage command Tests', () => {
       ['Account.Tier__c', 'Flow', 'Tier_Flow'],
     ]);
     expect(sheets.Widget__c).to.deep.equal([['Field Name', 'Reference Type', 'Reference Name']]);
+  });
+
+  it('returns the report path and sheet names as the result', async () => {
+    mockOrg
+      .onQuery(/FROM CustomField WHERE TableEnumOrId = 'Account'/, [{ Id: 'f1', DeveloperName: 'Region' }], {
+        tooling: true,
+      })
+      .onQuery(/FROM MetadataComponentDependency/, [], { tooling: true });
+
+    const { result, exitCode } = await runCommand(Usage, ['-m', 'Account', '-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPath: path.resolve(reportPath), sheets: ['Account'] });
   });
 
   it('does not query CustomObject when only standard objects are given', async () => {
@@ -128,7 +146,7 @@ describe('schema usage command Tests', () => {
 
     const { logs, warnings, exitCode } = await runCommand(
       Usage,
-      ['-m', 'Lead', '-r', Setup.getTmpPath('no-such-dir/sub/report.xlsx')],
+      ['-m', 'Lead', '-r', Setup.suiteTmp('schema-usage', 'no-such-dir', 'sub', 'report.xlsx')],
       $$,
       mockOrg
     );

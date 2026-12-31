@@ -1,8 +1,6 @@
-import path from 'node:path';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import Utils from '../../helpers/utils.js';
-import { Office } from '../../helpers/office.js';
 import {
   SfPermission,
   ObjectDetail,
@@ -13,7 +11,12 @@ import {
 } from '../../helpers/sf-permission.js';
 import SfProject from '../../helpers/sf-project.js';
 
-export default class Permissions extends CommandBase {
+export type PermissionsResult = {
+  reportPath: string;
+  sheets: string[];
+};
+
+export default class Permissions extends CommandBase<PermissionsResult> {
   public static defaultReportPath = 'PermissionsReport.xlsx';
   // Order Matters here!
   public static defaultMetadataFolders = [
@@ -55,18 +58,14 @@ export default class Permissions extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected defaultReportHeaderName = '_HEADERS_';
-
   protected objectMetadata!: Map<string, ObjectDetail>;
   protected fieldMetadata!: Map<string, FieldDetail>;
   protected permissions!: Map<string, PermissionSet>;
-  protected reportHeaders!: string[];
-
   protected static getPermissionKey(permSet: PermissionSet): string {
     return `${permSet.isProfile ? 'Profile' : 'PermissionSet'}:${permSet.name}`;
   }
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<PermissionsResult | undefined> {
     const { flags } = await this.parse(Permissions);
     if (!flags.source) {
       flags.source = (await SfProject.default()).getDefaultDirectory();
@@ -112,12 +111,10 @@ export default class Permissions extends CommandBase {
       }
     }
 
-    const reportPath = path.resolve((flags.report as string) || Permissions.defaultReportPath);
-    this.UX.log(`Writing Report: ${reportPath}`);
+    const reportPath = this.resolveReportPath(flags.report as string, Permissions.defaultReportPath);
+    this.writeWorkbook(workbookMap, reportPath, 'Writing Report');
 
-    Office.writeXlxsWorkbook(workbookMap, reportPath);
-
-    return;
+    return { reportPath, sheets: [...workbookMap.keys()] };
   }
 
   protected buildSheet(
@@ -228,13 +225,6 @@ export default class Permissions extends CommandBase {
     }
 
     return workbookSheet;
-  }
-
-  protected getObjectDetails(name: string): ObjectDetail {
-    return this.objectMetadata.get(name) || new ObjectDetail();
-  }
-  protected getFieldDetails(name: string): FieldDetail {
-    return this.fieldMetadata.get(name) || new FieldDetail();
   }
 
   protected processObjectMeta(filePath: string, json: any): void {

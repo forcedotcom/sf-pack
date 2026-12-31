@@ -1,11 +1,11 @@
-import path from 'node:path';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
-import { Office } from '../../helpers/office.js';
 import { SfQuery } from '../../helpers/sf-query.js';
 import Constants from '../../helpers/constants.js';
 
-export default class Usage extends CommandBase {
+export type UsageResult = { reportPath: string; sheets: string[] };
+
+export default class Usage extends CommandBase<UsageResult> {
   public static description = CommandBase.messages.getMessage('schema.usage.commandDescription');
 
   public static defaultReportPath = 'CustomFieldUsage-{ORG}.xlsx';
@@ -36,7 +36,7 @@ export default class Usage extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<UsageResult | undefined> {
     const { flags } = await this.parse(Usage);
 
     const customObjects: string[] = [];
@@ -54,9 +54,7 @@ export default class Usage extends CommandBase {
     // CustomFields for standard SF objects must be queried by Object Name
     // CustomFields for Custom SF objects must be queried by Object Id
     if (customObjects.length > 0) {
-      const query = `SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName IN ('${customObjects.join(
-        "','"
-      )}')`;
+      const query = `SELECT Id, DeveloperName FROM CustomObject WHERE DeveloperName ${SfQuery.getInClause(customObjects) as string}`;
       const results = await SfQuery.queryOrg(this.requiredOrg, query, true);
       const foundNames = new Set<string>();
       for (const result of results) {
@@ -84,7 +82,7 @@ export default class Usage extends CommandBase {
     const workbookMap = new Map<string, string[][]>();
 
     for (const nameOrId of usageObjectNames.keys()) {
-      let query = `SELECT Id, DeveloperName FROM CustomField WHERE TableEnumOrId = '${nameOrId}'`;
+      let query = `SELECT Id, DeveloperName FROM CustomField WHERE TableEnumOrId = ${SfQuery.quote(nameOrId)}`;
       const fieldMap = new Map<string, string>();
       for (const result of await SfQuery.queryOrg(this.requiredOrg, query, true)) {
         fieldMap.set(result.Id as string, result.DeveloperName as string);
@@ -93,7 +91,7 @@ export default class Usage extends CommandBase {
           SELECT RefMetadataComponentName, MetadataComponentType, MetadataComponentName
           FROM MetadataComponentDependency
           WHERE 
-            RefMetadataComponentId IN ('${Array.from(fieldMap.keys()).join("','")}') AND 
+            RefMetadataComponentId ${SfQuery.getInClause(Array.from(fieldMap.keys())) as string} AND 
             RefMetadataComponentType = 'CustomField'
           ORDER By RefMetadataComponentName`;
 
@@ -108,16 +106,14 @@ export default class Usage extends CommandBase {
       workbookMap.set(usageObjectNames.get(nameOrId) ?? nameOrId, usageData);
     }
 
-    const reportPath = path
-      .resolve((flags.report as string) || Usage.defaultReportPath)
-      .replace(/\{ORG\}/, this.orgAlias ?? '');
+    const reportPath = this.resolveReportPath(flags.report as string, Usage.defaultReportPath);
 
-    this.UX.log(`Writing CustomField usage report: ${reportPath}`);
     try {
-      Office.writeXlxsWorkbook(workbookMap, reportPath);
+      this.writeWorkbook(workbookMap, reportPath, 'Writing CustomField usage report');
     } catch (err) {
       this.UX.log('Error writing usage report: ' + JSON.stringify(err instanceof Error ? err.message : String(err)));
       throw err;
     }
+    return { reportPath, sheets: Array.from(workbookMap.keys()) };
   }
 }

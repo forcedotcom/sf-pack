@@ -13,21 +13,6 @@ export abstract class FieldOptions extends OptionsBase {
     return Promise.resolve();
   }
 
-  public removeExcluded(fields: Field[]): Field[] {
-    if(fields) {
-      if(this.excludeRules) {
-        const included: Field[] = [];
-        for(const field of fields) {
-          if(!this.isExcluded(field)) {
-            included.push(field);
-          }
-        }
-        return included;
-      }
-    }
-    return fields;
-  }
-
   public isExcluded(field: Field): boolean {
     if(field){
       if(this.excludeRules) {
@@ -49,7 +34,7 @@ export abstract class FieldOptions extends OptionsBase {
     this.metaDataTypes = options.metaDataTypes;
 
     if (options.excludeRules) {
-      this.excludeRules = new Map(options.excludeRules)
+      this.excludeRules = this.entriesToMap(options.excludeRules);
     }
     return Promise.resolve();
   }
@@ -58,7 +43,7 @@ export abstract class FieldOptions extends OptionsBase {
     return Promise.resolve(JSON.stringify(
       {
         metaDataTypes: this.metaDataTypes ? this.metaDataTypes : [],
-        excludeRules: Array.from(this.excludeRules!.entries()),
+        excludeRules: this.mapToEntries(this.excludeRules),
       },
       null,
       SfCore.jsonSpaces

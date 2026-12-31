@@ -5,33 +5,9 @@ export declare class SfEntity {
     parentId: string;
     name: string;
 }
-export declare class SfSetupEntityAccess {
-    setupEntityId: string;
-    setupEntityType: string;
-}
 export declare class SfFolder extends SfEntity {
     developerName: string;
     type: string;
-}
-export declare class SfPermissionSet extends SfEntity {
-    isOwnedByProfile: boolean;
-    profileName: string;
-}
-export declare abstract class SfPermission extends SfEntity {
-    permissionsEdit: boolean;
-    permissionsRead: boolean;
-    abstract permissionType: string;
-}
-export declare class SfFieldPermission extends SfPermission {
-    permissionType: string;
-    field: string;
-}
-export declare class SfObjectPermission extends SfPermission {
-    permissionType: string;
-    permissionsCreate: boolean;
-    permissionsDelete: boolean;
-    permissionsModifyAllRecords: boolean;
-    permissionsViewAllRecords: boolean;
 }
 export declare class SfCodeCoverage {
     codeCoverage: SfCodeCoverageItem[];
@@ -55,15 +31,9 @@ export declare class SfValidationRule extends SfEntity {
     errorDisplayField: string;
 }
 export declare class SfQuery {
-    static getCustomApplications(org: Org): Promise<SfEntity[] | null>;
-    static getSetupEntityTypes(org: Org): Promise<string[] | null>;
+    static quote(value: string): string;
     static getFolders(org: Org): Promise<SfFolder[] | null>;
-    static getPermissions(org: Org): Promise<Map<string, SfPermissionSet> | null>;
-    static getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[] | null>;
-    static getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[] | null>;
-    static getSetupEntityAccessForTypes(org: Org, setupEntityTypeNames: string[]): Promise<SfSetupEntityAccess[] | null>;
     static queryOrg(org: Org, query: string, isToolingAPIQuery?: boolean | undefined, allRows?: boolean | undefined): Promise<Record[]>;
-    static getApexTestClasses(org: Org, namespacePrefixes?: string[]): Promise<SfEntity[] | null>;
     static getCodeCoverage(org: Org): Promise<SfCodeCoverage | null>;
     static getValidationRules(org: Org, includeLogic?: boolean): Promise<SfValidationRule[] | null>;
     static waitForRecordCount(org: Org, query: string, recordCount?: number, maxWaitSeconds?: number, sleepMilliseconds?: number): AsyncGenerator<number, void, void>;

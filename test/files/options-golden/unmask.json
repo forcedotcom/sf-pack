@@ -1,0 +1,23 @@
+{
+  "userQuery": "SELECT Id, username, IsActive, Email FROM User",
+  "sandboxes": [
+    [
+      "SNDBX1",
+      [
+        "test.user@salesforce.com.sndbx1"
+      ]
+    ],
+    [
+      "SNDBX2",
+      [
+        "test.user@salesforce.com.sndbx2"
+      ]
+    ],
+    [
+      "SNDBX3",
+      [
+        "test.user@salesforce.com.sndbx3"
+      ]
+    ]
+  ]
+}

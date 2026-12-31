@@ -1,5 +1,4 @@
-import { FileBase } from '../../../helpers/file-base.js';
-import { RestResult } from '../../../helpers/utils.js';
+import { FileActionResult, FileBase } from '../../../helpers/file-base.js';
 export default class Post extends FileBase {
     static description: string;
     static examples: string[];
@@ -10,7 +9,7 @@ export default class Post extends FileBase {
         allornothing: import("@oclif/core/interfaces").BooleanFlag<boolean>;
         metadata: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
-    protected doFileAction(recordRaw: object): Promise<RestResult | null>;
-    protected postFile(objectName: string, objectRecord: any, filePath: string): Promise<any>;
+    protected doFileAction(recordRaw: object): Promise<FileActionResult | null>;
+    protected postFile(objectName: string, objectRecord: any): Promise<FileActionResult>;
     protected sanitizeRecord(rawRecord: object, columns: string[] | null): any;
 }

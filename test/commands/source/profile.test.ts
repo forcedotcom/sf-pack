@@ -8,7 +8,11 @@ import Setup from '../../helpers/setup.js';
 import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 
-describe('source profile Tests', () => {
+describe('source profile Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('source-profile');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
   let dir: string;
@@ -34,7 +38,7 @@ describe('source profile Tests', () => {
     await mockOrg.init();
     listCalls = [];
     orgMetadata = buildOrgMetadata();
-    dir = path.resolve(Setup.getTmpPath(`src-profile-${Date.now()}-${Math.floor(Math.random() * 1e6)}`));
+    dir = path.resolve(Setup.suiteTmp('source-profile'));
     profilesDir = path.join(dir, 'profiles');
     await Utils.mkDirPath(profilesDir);
     await Utils.copyFile(
@@ -96,6 +100,20 @@ describe('source profile Tests', () => {
     );
     // modifying is not requested: file untouched
     expect((await fs.readFile(profilePath!, 'utf8')).includes('standard-Source_Document__c')).to.be.true;
+  });
+
+  it('returns the verification summary as the command result', async () => {
+    mockOrg.onDescribe('Account', fields('Id'));
+    mockOrg.onDescribe('Contact', new Error('NOT_FOUND: The requested resource does not exist'));
+
+    const { result } = await runCommand(Profile, ['-p', profilesDir], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      filesVerified: 1,
+      customObjects: 2,
+      objectsNotFoundInOrg: ['Contact'],
+      hasStandardTabs: true,
+    });
   });
 
   it('lists objects that cannot be described in the org', async () => {

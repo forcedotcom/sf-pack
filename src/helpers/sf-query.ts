@@ -1,4 +1,4 @@
-import { Org } from '@salesforce/core';
+import { Lifecycle, Org } from '@salesforce/core';
 import { QueryResult, Record } from '@jsforce/jsforce-node';
 import Utils from './utils.js';
 
@@ -10,38 +10,9 @@ export class SfEntity {
   public name!: string;
 }
 
-export class SfSetupEntityAccess {
-  public setupEntityId!: string;
-  public setupEntityType!: string;
-}
-
 export class SfFolder extends SfEntity {
   public developerName!: string;
   public type!: string;
-}
-
-export class SfPermissionSet extends SfEntity {
-  public isOwnedByProfile!: boolean;
-  public profileName!: string;
-}
-
-export abstract class SfPermission extends SfEntity {
-  public permissionsEdit!: boolean;
-  public permissionsRead!: boolean;
-  public abstract permissionType: string;
-}
-
-export class SfFieldPermission extends SfPermission {
-  public permissionType = 'Field';
-  public field!: string;
-}
-
-export class SfObjectPermission extends SfPermission {
-  public permissionType = 'Object';
-  public permissionsCreate!: boolean;
-  public permissionsDelete!: boolean;
-  public permissionsModifyAllRecords!: boolean;
-  public permissionsViewAllRecords!: boolean;
 }
 
 export class SfCodeCoverage {
@@ -101,37 +72,12 @@ export class SfValidationRule extends SfEntity {
 }
 
 export class SfQuery {
-  // Query Custom Application info - they are called TabSet in SOQL
-  public static async getCustomApplications(org: Org): Promise<SfEntity[] | null> {
-    if (!org) {
-      return null;
-    }
-    const query = "SELECT Id, ApplicationId, Label FROM AppMenuItem WHERE Type='TabSet'";
-    const records = await SfQuery.queryOrg(org, query);
-    const customApplications: SfEntity[] = [];
-    for (const record of records) {
-      const customApplication = new SfEntity();
-      customApplication.id = record.Id as string;
-      customApplication.name = record.Label;
-      customApplications.push(customApplication);
-    }
-    return customApplications;
-  }
-
-  // Get current SetupEntityAccess types i.e. ApexClass, ApexPage,TabeSet, etc...
-  // https://developer.salesforce.com/docs/atlas.en-us.226.0.object_reference.meta/object_reference/sforce_api_objects_setupentityaccess.htm
-  //
-  public static async getSetupEntityTypes(org: Org): Promise<string[] | null> {
-    if (!org) {
-      return null;
-    }
-    const query = 'SELECT SetupEntityType FROM SetupEntityAccess GROUP BY SetupEntityType';
-    const records = await SfQuery.queryOrg(org, query);
-    const setupEntityTypes: string[] = [];
-    for (const record of records) {
-      setupEntityTypes.push(record.SetupEntityType as string);
-    }
-    return setupEntityTypes;
+  // Escapes a value for use inside a SOQL string literal and returns the quoted literal i.e. O'Brien => 'O\'Brien'
+  public static quote(value: string): string {
+    const escaped = String(value ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'");
+    return `'${escaped}'`;
   }
 
   // Get the SfFolder structure. SF only return parent folder information in the metadata. Need to build grandparent
@@ -155,155 +101,29 @@ export class SfQuery {
     return folders;
   }
 
-  // Pulls SfPermissionSet for Profile & PermissionsSet info
-  public static async getPermissions(org: Org): Promise<Map<string, SfPermissionSet> | null> {
-    if (!org) {
-      return null;
-    }
-    const query = 'SELECT Id,Name,Profile.Name,IsOwnedByProfile FROM PermissionSet ORDER BY Profile.Name, Name';
-    const records = await SfQuery.queryOrg(org, query);
-    const profileMap = new Map<string, SfPermissionSet>();
-    for (const record of records) {
-      const profile = new SfPermissionSet();
-      profile.id = record.Id as string;
-      profile.name = record.Name;
-      profile.profileName = record.Profile?.Name;
-      profile.isOwnedByProfile = record.IsOwnedByProfile;
-      profileMap.set(profile.id, profile);
-    }
-    return profileMap;
-  }
-
-  // Gets the SfObjectPermission Permissions for the specified object type
-  public static async getObjectPermissions(org: Org, customObjectTypeName: string): Promise<SfObjectPermission[] | null> {
-    if (!org || !customObjectTypeName) {
-      return null;
-    }
-    const query = `SELECT Id,ParentId,PermissionsCreate,PermissionsDelete,PermissionsEdit,PermissionsModifyAllRecords,PermissionsRead,PermissionsViewAllRecords,SobjectType FROM ObjectPermissions WHERE SobjectType='${customObjectTypeName}' ORDER BY SobjectType`;
-    const records = await SfQuery.queryOrg(org, query);
-    const objPerms = new Array<SfObjectPermission>();
-    for (const record of records) {
-      const perm = new SfObjectPermission();
-      perm.id = record.Id as string;
-      perm.name = record.SobjectType ?? record.SObjectType;
-      perm.parentId = record.ParentId;
-      perm.permissionsCreate = record.PermissionsCreate;
-      perm.permissionsDelete = record.PermissionsDelete;
-      perm.permissionsModifyAllRecords = record.PermissionsModifyAllRecords;
-      perm.permissionsViewAllRecords = record.PermissionsViewAllRecords;
-      perm.permissionsEdit = record.PermissionsEdit;
-      perm.permissionsRead = record.PermissionsRead;
-      objPerms.push(perm);
-    }
-    return objPerms;
-  }
-
-  // Get the SfFieldPermission permissions for the specific object type
-  public static async getFieldPermissions(org: Org, customObjectTypeName: string): Promise<SfFieldPermission[] | null> {
-    if (!org || !customObjectTypeName) {
-      return null;
-    }
-    const query = `SELECT Id,ParentId,PermissionsEdit,PermissionsRead,Field FROM FieldPermissions WHERE SobjectType = '${customObjectTypeName}' ORDER BY Field`;
-    const records = await SfQuery.queryOrg(org, query);
-    const objPerms = new Array<SfFieldPermission>();
-    for (const record of records) {
-      const perm = new SfFieldPermission();
-      perm.id = record.Id as string;
-      perm.name = record.Field;
-      perm.parentId = record.ParentId;
-      perm.permissionsEdit = record.PermissionsEdit;
-      perm.permissionsRead = record.PermissionsRead;
-      objPerms.push(perm);
-    }
-    return objPerms;
-  }
-
-  // Gets the SfSetupEntityAccess information for the specified SetupEntityTypes
-  public static async getSetupEntityAccessForTypes(
-    org: Org,
-    setupEntityTypeNames: string[]
-  ): Promise<SfSetupEntityAccess[] | null> {
-    if (!org || !setupEntityTypeNames || setupEntityTypeNames.length === 0) {
-      return null;
-    }
-    const entityTypes = setupEntityTypeNames ? setupEntityTypeNames.join("','") : '';
-
-    const query = `SELECT SetupEntityId,SetupEntityType FROM SetupEntityAccess WHERE SetupEntityType IN ('${entityTypes}') GROUP BY SetupEntityId,SetupEntityType ORDER BY SetupEntityType`;
-    const records = await SfQuery.queryOrg(org, query);
-    const setupEntityAccesses: SfSetupEntityAccess[] = [];
-    for (const record of records) {
-      const setupEntityAccess = new SfSetupEntityAccess();
-      setupEntityAccess.setupEntityType = record.SetupEntityType;
-      setupEntityAccess.setupEntityId = record.SetupEntityId;
-      setupEntityAccesses.push(setupEntityAccess);
-    }
-    return setupEntityAccesses;
-  }
-
   public static async queryOrg(
     org: Org,
     query: string,
     isToolingAPIQuery: boolean | undefined = false,
     allRows: boolean | undefined = false
   ): Promise<Record[]> {
-    const records: any[] = [];
     const connection = isToolingAPIQuery ? org.getConnection().tooling : org.getConnection();
 
+    const maxFetch = 50_000;
     const results: QueryResult<Record> = await connection.query(query, {
       autoFetch: true,
-      maxFetch: 50_000,
+      maxFetch,
       scanAll: allRows,
     });
-    if (results?.done) {
-      records.push(...results.records);
+    const records: Record[] = results?.records ?? [];
+    // jsforce reports done=false when maxFetch cuts the result short. Keep what we got, but tell the user it is partial.
+    if (results && (results.done === false || results.totalSize > records.length)) {
+      await Lifecycle.getInstance().emitWarning(
+        `Query returned only ${records.length} of ${results.totalSize} records (maxFetch: ${maxFetch}). Results are incomplete: ${query}`
+      );
     }
 
     return records;
-  }
-
-  // Gets the SfSetupEntityAccess information for the specified SetupEntityTypes
-  public static async getApexTestClasses(org: Org, namespacePrefixes: string[] = ['']): Promise<SfEntity[] | null> {
-    if (!org) {
-      return null;
-    }
-    let query = 'SELECT Id, Name, SymbolTable FROM ApexClass WHERE NamespacePrefix';
-    // A null/empty list means the default: only classes without a namespace prefix (the org's own classes)
-    const prefixes = namespacePrefixes?.length > 0 ? namespacePrefixes : [''];
-    let namespaces = '';
-    for (const ns of prefixes) {
-      if (namespaces.length > 0) {
-        namespaces += ',';
-      }
-      namespaces += `'${ns}'`;
-    }
-    if (namespaces.length > 0) {
-      query += ` IN (${namespaces})`;
-    }
-    query += ' ORDER BY Name ASC';
-    const records = await SfQuery.queryOrg(org, query, true);
-    const apexClasses: SfEntity[] = [];
-    for (const record of records) {
-      let isTest = false;
-      if (!record.SymbolTable?.methods) {
-        continue;
-      }
-      for (const method of record.SymbolTable.methods) {
-        for (const annotation of method.annotations ?? []) {
-          if (annotation.name === 'IsTest') {
-            isTest = true;
-            break;
-          }
-        }
-        if (isTest) {
-          const entity = new SfEntity();
-          entity.id = record.Id as string;
-          entity.name = record.Name;
-          apexClasses.push(entity);
-          break;
-        }
-      }
-    }
-    return apexClasses;
   }
 
   public static async getCodeCoverage(org: Org): Promise<SfCodeCoverage | null> {
@@ -331,9 +151,9 @@ export class SfQuery {
     if (!org) {
       return null;
     }
-    let query =
+    const query =
       'SELECT Id,Active,Description,EntityDefinition.DeveloperName,ErrorDisplayField,ErrorMessage FROM ValidationRule';
-    let records = await SfQuery.queryOrg(org, query, true);
+    const records = await SfQuery.queryOrg(org, query, true);
     const vrs: SfValidationRule[] = [];
     for (const record of records) {
       const vr = new SfValidationRule();
@@ -347,11 +167,18 @@ export class SfQuery {
     }
 
     if (includeLogic) {
-      for (const vr of vrs) {
-        query = `SELECT Id, Metadata FROM ValidationRule WHERE Id='${vr.id}'`;
-        records = await SfQuery.queryOrg(org, query, true);
-        vr.errorConditionFormula = records[0]?.Metadata?.errorConditionFormula;
-      }
+      // Tooling API Metadata can only be queried one row at a time: run the per-rule queries with bounded concurrency
+      const concurrency = 5;
+      let next = 0;
+      const worker = async (): Promise<void> => {
+        while (next < vrs.length) {
+          const vr = vrs[next++];
+          const logicQuery = `SELECT Id, Metadata FROM ValidationRule WHERE Id=${SfQuery.quote(vr.id)}`;
+          const logicRecords = await SfQuery.queryOrg(org, logicQuery, true);
+          vr.errorConditionFormula = logicRecords[0]?.Metadata?.errorConditionFormula;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(concurrency, vrs.length) }, () => worker()));
     }
     return vrs;
   }
@@ -404,14 +231,14 @@ export class SfQuery {
     // If we have a ApexJob Id - lets make sure its started
     let recordCount = 0;
     if (parentJobId) {
-      const jobQuery = `SELECT Id FROM AsyncApexJob WHERE Id = '${parentJobId}' AND Status IN ('Queued')`;
+      const jobQuery = `SELECT Id FROM AsyncApexJob WHERE Id = ${SfQuery.quote(parentJobId)} AND Status IN ('Queued')`;
       // Just wait for batch to start
       for await (recordCount of SfQuery.waitForRecordCount(org, jobQuery, targetCount, waitCountMaxSeconds, interval)) {
         if (recordCount === targetCount) {
           break;
         }
       }
-      query += ` AND ParentJobId = '${parentJobId}'`;
+      query += ` AND ParentJobId = ${SfQuery.quote(parentJobId)}`;
     }
 
     // Only the time left after waiting for the parent job to start is available for the test queue
@@ -446,7 +273,7 @@ export class SfQuery {
         if (inClause.length > 0) {
           inClause += ',';
         }
-        inClause += `'${value}'`;
+        inClause += SfQuery.quote(value);
       }
     }
     return `IN (${inClause})`;

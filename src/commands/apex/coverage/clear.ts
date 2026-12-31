@@ -1,10 +1,12 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
-import { SfClient, NO_CONTENT_CODE, ApiKind } from '../../../helpers/sf-client.js';
-import { RestAction } from '../../../helpers/utils.js';
 
-export default class Clear extends CommandBase {
+export type CoverageClearResult = {
+  deleted: Array<{ type: string; id: string }>;
+};
+
+export default class Clear extends CommandBase<CoverageClearResult> {
   public static defaultJobStatusWaitMax = -1;
   public static description = CommandBase.messages.getMessage('apex.coverage.clear.commandDescription');
   // Don't include ApexCodeCoverage as these records appear to be auto-generate if they are deleted;
@@ -29,45 +31,41 @@ export default class Clear extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<CoverageClearResult> {
     const { flags } = await this.parse(Clear);
     this.UX.log('Checking for pending tests...');
 
     // Wait (without a time limit, as before) for running tests to finish before clearing
-    let recordCount = 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, null, 0)) {
-      if (recordCount === 0) {
-        break;
-      }
-    }
-    if (recordCount !== 0) {
-      this.raiseError(`${recordCount} Apex Test(s) are still executing - please try again later.`);
-    }
+    await this.waitForApexTests(null, 0);
 
     // Clear Code Coverage Metadata
     const metaDataTypes: string[] = flags.metadatas ? flags.metadatas.split(',') : Clear.defaultMetadataTypes;
 
     let whereClause = '';
     if (flags.classOrTriggerNames) {
-      const names = [...flags.classOrTriggerNames.split(',')].map((record) => `'${record}'`).join(',');
+      const names = [...flags.classOrTriggerNames.split(',')].map((record: string) => SfQuery.quote(record)).join(',');
       whereClause = ` WHERE ApexClassorTrigger.Name in (${names})`;
     }
 
     this.UX.log('Clearing Code Coverage Data.');
+    const deleted: Array<{ type: string; id: string }> = [];
     for (const metaDataType of metaDataTypes) {
       const query = `SELECT Id FROM ${metaDataType} ${whereClause}`;
       const records = await SfQuery.queryOrg(this.requiredOrg, query, true);
       if (records && records.length > 0) {
         this.UX.log(`Clearing ${records.length} ${metaDataType} records...`);
         let counter = 0;
-        const sfClient = new SfClient(this.requiredOrg);
-        for await (const result of sfClient.do(RestAction.DELETE, metaDataType, records, 'Id', ApiKind.TOOLING, [
-          NO_CONTENT_CODE,
-        ])) {
-          this.UX.log(`(${++counter}/${records.length}) Deleted id: ${result.getContent() as string}`);
+        const tooling = this.requiredOrg.getConnection().tooling;
+        for (const record of records) {
+          const id = record.Id as string;
+          // A failed delete rejects (HTTP error)
+          await tooling.destroy(metaDataType, id);
+          this.UX.log(`(${++counter}/${records.length}) Deleted id: ${id}`);
+          deleted.push({ type: metaDataType, id });
         }
         this.UX.log('Cleared.');
       }
     }
+    return { deleted };
   }
 }

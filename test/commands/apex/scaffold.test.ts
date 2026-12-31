@@ -2,7 +2,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { expect } from 'chai';
 import { Config } from '@oclif/core';
-import { DescribeSObjectResult } from '@jsforce/jsforce-node';
+import type { DescribeSObjectResult } from '@jsforce/jsforce-node';
 import Scaffold from '../../../src/commands/apex/scaffold.js';
 import Setup from '../../helpers/setup.js';
 import Utils from '../../../src/helpers/utils.js';
@@ -14,9 +14,13 @@ import { ScaffoldOptions } from '../../../src/helpers/scaffold-options.js';
 const simpleName = 'template__c';
 const sObjectJsonFilePath = path.join(Setup.testFilesPath, simpleName + '.json');
 const templateObject = await Setup.loadDescribeSObjectResult(sObjectJsonFilePath);
-let scaffoldOptions: ScaffoldOptions = null as unknown as ScaffoldOptions;
+const scaffoldOptions = new ScaffoldOptions();
 
 describe('Scaffold Tests', function () {
+  after(async () => {
+    await Setup.removeSuiteTmp('apex-scaffold');
+  });
+
   beforeEach(async () => {
     
   });
@@ -39,23 +43,6 @@ describe('Scaffold Tests', function () {
   it('It Can Handle Null ScaffoldOptions', async () => {
     const result = Scaffold.generateObjectApex(templateObject, null);
     expect(result).to.be.undefined;
-  });
-
-  it('It Can generateTestSetupCode', async () => {
-    scaffoldOptions = new ScaffoldOptions();
-    await scaffoldOptions.loadDefaults();
-    const result = Scaffold.generateObjectApex(templateObject, scaffoldOptions);
-    
-    expect(result).to.not.be.undefined;
-    expect(result).to.not.be.null;
-
-    const fields = scaffoldOptions.removeExcluded(templateObject.fields);
-    const fieldNames = Array.from(result!.keys());
-    
-    // for(const field of templateObject.fields) {
-    //   expect(fieldNames).to.include(field.name, `Unable to find Field name: ${}`)
-    // }
-    expect(fieldNames.length).to.equal(fields.length);
   });
 
 
@@ -99,7 +86,7 @@ describe('Scaffold Tests', function () {
       const result = apexFor([field('D__c', 'date'), field('DT__c', 'datetime'), field('T__c', 'time')]);
       expect(result.get('D__c')).to.equal('D__c = Date.today()');
       expect(result.get('DT__c')).to.equal('DT__c = Datetime.now()');
-      expect(result.get('T__c')).to.equal('T__c = Datetime.getTime()');
+      expect(result.get('T__c')).to.equal('T__c = Time.newInstance(0, 0, 0, 0)');
     });
 
     it('skips excluded fields and passes the raw value through for unknown types', () => {
@@ -167,7 +154,7 @@ describe('Scaffold Tests', function () {
 
   describe('command', () => {
     const $$ = new MockTestContext();
-    const work = path.resolve(Setup.tmpPath, `scaffold-${process.pid}-${Date.now()}`);
+    const work = path.resolve(Setup.suiteTmp('apex-scaffold'));
     const originalCwd = process.cwd();
     let mockOrg: MockOrg;
 
@@ -218,6 +205,21 @@ describe('Scaffold Tests', function () {
       expect(meta).to.contain('<status>Active</status>');
     });
 
+    it('returns the paths of the files written as the result', async () => {
+      mockOrg.onDescribe('Template__c', templateObject);
+      const { result } = await runCommand(Scaffold, ['-s', 'Template__c'], $$, mockOrg);
+
+      const prefix = './force-app/main/default/classes/';
+      expect(result).to.deep.equal({ files: [`${prefix}TemplateTest.cls`, `${prefix}TemplateTest.cls-meta.xml`] });
+    });
+
+    it('describes a repeated SObject only once (schema cache hits)', async () => {
+      mockOrg.onDescribe('Template__c', templateObject);
+      const { exitCode } = await runCommand(Scaffold, ['-s', 'Template__c,Template__c'], $$, mockOrg);
+      expect(exitCode).to.equal(0);
+      expect(mockOrg.describeCalls).to.deep.equal(['Template__c']);
+    });
+
     it('generates one class per SObject', async () => {
       mockOrg.onDescribe('Template__c', templateObject);
       mockOrg.onDescribe('Other__c', {
@@ -250,6 +252,22 @@ describe('Scaffold Tests', function () {
       expect(cls).to.not.contain('Text__c = ');
       expect(cls).to.contain('Checkbox__c = ');
       expect(cls).to.contain('OwnerId = ');
+    });
+
+    it('creates the default options file and does no work when --options does not exist', async () => {
+      mockOrg.onDescribe('Template__c', templateObject);
+      const optionsFile = path.join(work, 'missing-scaffold-options.json');
+      const { logs, warnings, exitCode } = await runCommand(Scaffold, ['-s', 'Template__c', '--options', optionsFile], $$, mockOrg);
+
+      expect(warnings).to.deep.equal([]);
+      expect(exitCode).to.equal(0);
+      expect(logs).to.include(`Created default options file: ${optionsFile}. Update it and re-run the command.`);
+      expect(await Utils.pathExists(optionsFile)).to.be.true;
+      expect(JSON.parse(await fs.readFile(optionsFile, 'utf8'))).to.be.an('object');
+      expect(mockOrg.describeCalls).to.deep.equal([]);
+      expect(mockOrg.soql).to.deep.equal([]);
+      expect(mockOrg.connectionRequests).to.deep.equal([]);
+      expect(await Utils.pathExists(path.join(work, classDir))).to.be.false;
     });
 
     it('does not use -o for the options flag (reserved for target-org)', () => {

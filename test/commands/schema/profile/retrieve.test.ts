@@ -26,10 +26,14 @@ const profileJson = (name: string): any => ({
   fieldPermissions: [{ field: 'Account.Rating', editable: true, readable: true }],
 });
 
-describe('schema profile retrieve command Tests', () => {
+describe('schema profile retrieve command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('profile-retrieve');
+  });
+
   const $$ = new MockTestContext();
   // relative to process.cwd(): the command joins the package directory to cwd
-  const packageDir = path.join(Setup.tmpPath, 'profile-retrieve-pkg');
+  const packageDir = Setup.suiteTmp('profile-retrieve', 'pkg');
   const profileDir = path.join(process.cwd(), packageDir, 'main', 'default', 'profiles');
   let mockOrg: MockOrg;
 
@@ -60,6 +64,7 @@ describe('schema profile retrieve command Tests', () => {
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.deep.equal(['Profiles not found in Org: System Administrator']);
+    expect(logs).to.have.length.greaterThan(0);
     expect(logs).to.not.include('Retrieving Profiles...');
   });
 
@@ -96,6 +101,18 @@ describe('schema profile retrieve command Tests', () => {
     }
     // the temporary download folder is removed
     expect(await Utils.pathExists(path.join(process.cwd(), Utils.tempFilesPath))).to.be.false;
+  });
+
+  it('returns the profile folder and retrieved profile names as the result', async () => {
+    stubPackageDir(packageDir);
+    mockOrg
+      .onQuery(/FROM ObjectPermissions/, [])
+      .stubMetadata('read', (_type: string, name: string) => profileJson(name));
+
+    const { result, exitCode } = await runCommand(ProfileRetrieve, ['-n', 'Admin,Support'], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ profileDirPath: profileDir, profiles: ['Admin', 'Support'] });
   });
 
   it('adds object permissions missing from the retrieved profile', async () => {
@@ -144,7 +161,7 @@ describe('schema profile retrieve command Tests', () => {
   });
 
   it('fails when the default package folder does not exist', async () => {
-    stubPackageDir(path.join(Setup.tmpPath, 'no-such-folder'));
+    stubPackageDir(Setup.suiteTmp('profile-retrieve', 'no-such-folder'));
 
     const { warnings, exitCode } = await runCommand(ProfileRetrieve, ['-n', 'Support'], $$, mockOrg);
 

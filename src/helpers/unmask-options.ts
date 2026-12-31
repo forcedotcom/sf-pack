@@ -19,9 +19,8 @@ export class UnmaskOptions extends OptionsBase {
       return Promise.resolve();
     }
     const options = JSON.parse(serializedOptions);
-    const sandboxes: Map<string, string[]> = options.sandboxes;
-    if (sandboxes) {
-      this.sandboxes = new Map(sandboxes);
+    if (options.sandboxes) {
+      this.sandboxes = this.entriesToMap(options.sandboxes as Array<[string, string[]]>);
     }
     if (options.userQuery) {
       this.userQuery = options.userQuery;
@@ -33,7 +32,7 @@ export class UnmaskOptions extends OptionsBase {
     return Promise.resolve(JSON.stringify(
       {
         userQuery: this.userQuery,
-        sandboxes: Array.from(this.sandboxes.entries()),
+        sandboxes: this.mapToEntries(this.sandboxes),
       },
       null,
       SfCore.jsonSpaces

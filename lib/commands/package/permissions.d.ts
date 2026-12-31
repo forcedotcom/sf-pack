@@ -1,5 +1,9 @@
 import { CommandBase } from '../../helpers/command-base.js';
-export default class Permissions extends CommandBase {
+export type PermissionsResult = {
+    packageFile: string;
+    types: string[];
+};
+export default class Permissions extends CommandBase<PermissionsResult> {
     static packageFileName: string;
     static description: string;
     static examples: string[];
@@ -11,5 +15,5 @@ export default class Permissions extends CommandBase {
     protected metaNames: Set<string>;
     protected namespaces: Set<string>;
     protected packageFileName: string;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<PermissionsResult | undefined>;
 }

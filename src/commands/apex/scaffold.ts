@@ -3,12 +3,15 @@ import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import { SfTasks as SfTasks } from '../../helpers/sf-tasks.js';
 import Utils from '../../helpers/utils.js';
-import { OptionsFactory } from '../../helpers/options-factory.js';
 import { ScaffoldOptions } from '../../helpers/scaffold-options.js';
 import SfProject from '../../helpers/sf-project.js';
 import { SfCore } from '../../helpers/sf-core.js';
 
-export default class Scaffold extends CommandBase {
+export type ScaffoldResult = {
+  files: string[];
+};
+
+export default class Scaffold extends CommandBase<ScaffoldResult> {
   public static description = CommandBase.messages.getMessage('apex.scaffold.commandDescription');
 
   public static examples = [
@@ -40,6 +43,7 @@ export default class Scaffold extends CommandBase {
 
   private static MAX_CLASS_NAME_LENGTH = 40;
   private schemas = new Map<string, DescribeSObjectResult>();
+  private schemaCache = new Map<string, DescribeSObjectResult>();
 
   
   public static generateObjectApex(
@@ -101,7 +105,7 @@ export default class Scaffold extends CommandBase {
       case 'datetime':
         return 'Datetime.now()';
       case 'time':
-        return 'Datetime.getTime()';
+        return 'Time.newInstance(0, 0, 0, 0)';
       
       default:
         return value;
@@ -147,15 +151,14 @@ export default class Scaffold extends CommandBase {
     }
   }
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<ScaffoldResult | undefined> {
     const { flags } = await this.parse(Scaffold);
     let options: ScaffoldOptions | null;
-    // Read/Write the options file if it does not exist already
+    // A missing options file is created with the defaults and the command stops
     if (flags.options) {
-      const optionsFilePath: string = flags.options;
-      options = await OptionsFactory.get(ScaffoldOptions, optionsFilePath);
+      options = await this.loadOptionsFile(ScaffoldOptions, flags.options as string);
       if (!options) {
-        this.raiseError(`Unable to read options file: ${optionsFilePath}.`);
+        return;
       }
     } else {
       options = new ScaffoldOptions();
@@ -181,6 +184,7 @@ export default class Scaffold extends CommandBase {
 
     const rootPath = `./${defaultFolder as string}/main/default/classes/`;
     await Utils.mkDirPath(rootPath);
+    const files: string[] = [];
 
     for (const [schemaName, schema] of this.schemas) {
       this.UX.log('\t' + schemaName);
@@ -192,16 +196,21 @@ export default class Scaffold extends CommandBase {
       }
 
       await Utils.writeFile(rootPath + `${fileDetails.name as string}.cls`, fileDetails.contents);
+      files.push(rootPath + `${fileDetails.name as string}.cls`);
 
       await Utils.writeFile(
         rootPath + `${fileDetails.name as string}.cls-meta.xml`,
         Scaffold.META_XML.replace(/API_VERSION_TOKEN/, project.sourceApiVersion)
       );
+      files.push(rootPath + `${fileDetails.name as string}.cls-meta.xml`);
     }
+    return { files };
   }
   
   private async getSchema(sObjectType: string): Promise<DescribeSObjectResult> {
-    let schema: DescribeSObjectResult | null | undefined = this.schemas.get(sObjectType);
+    // Cache by the requested name (the schemas map is keyed by the short name used for the class name)
+    const cacheKey = sObjectType.toLowerCase();
+    let schema: DescribeSObjectResult | null | undefined = this.schemaCache.get(cacheKey);
     if (!schema) {
       schema = await SfTasks.describeObject(this.requiredOrg, sObjectType);
       if (!schema) {
@@ -210,6 +219,7 @@ export default class Scaffold extends CommandBase {
       if (!schema.fields) {
         this.raiseError('The returned schema does not contain a fields member.');
       }
+      this.schemaCache.set(cacheKey, schema);
       this.schemas.set(schema.name.split('__')[0], schema);
     }
     return schema;

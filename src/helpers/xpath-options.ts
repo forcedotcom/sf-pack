@@ -46,16 +46,13 @@ export class XPathOptions extends OptionsBase {
     if (!serializedOptions) {
       return Promise.resolve();
     }
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    const rules = new Map<string, XPathRule[]>(JSON.parse(serializedOptions));
-    if (rules) {
-      this.rules = rules;
-    }
+    // The xpath options file is the bare array of rule entries
+    this.rules = this.entriesToMap(JSON.parse(serializedOptions) as Array<[string, XPathRule[]]>);
     return Promise.resolve();
   }
 
   protected async serialize(): Promise<string> {
-    return Promise.resolve(JSON.stringify(Array.from(this.rules.entries()), null, SfCore.jsonSpaces));
+    return Promise.resolve(JSON.stringify(this.mapToEntries(this.rules), null, SfCore.jsonSpaces));
   }
 
   

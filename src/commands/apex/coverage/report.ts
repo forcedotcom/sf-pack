@@ -1,13 +1,16 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import { SfQuery } from '../../../helpers/sf-query.js';
-import { Office } from '../../../helpers/office.js';
 
-export default class Report extends CommandBase {
+export type CoverageReportResult = {
+  reportPath: string;
+  sheets: string[];
+};
+
+export default class Report extends CommandBase<CoverageReportResult> {
   public static defaultJobStatusWaitMax = -1;
   public static description = CommandBase.messages.getMessage('apex.coverage.report.commandDescription');
   public static defaultReportPath = 'CodeCoverageReport-{ORG}.xlsx';
-  // public static testLevels = ['RunLocalTests', 'RunAllTestsInOrg', 'RunSpecifiedTests'];
   public static examples = [
     `$ sf apex coverage report -u myOrgAlias -r myCodeCoverageReport.xlsx
     Pulls the Code Coverage metrics from myOrgAlias and generates a CodeCoverageReport-myOrgAlias.xlsx report.`,
@@ -30,20 +33,17 @@ export default class Report extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<CoverageReportResult> {
     const { flags } = await this.parse(Report);
     this.UX.log('Checking for pending tests...');
 
-    const waitCountMaxSeconds = (flags.wait || Report.defaultJobStatusWaitMax) * 60;
-    let recordCount = 0;
-    for await (recordCount of SfQuery.waitForApexTests(this.requiredOrg, null, waitCountMaxSeconds)) {
-      if (recordCount === 0) {
-        break;
-      }
-    }
-    if (recordCount !== 0) {
-      this.raiseError(`${recordCount} Apex Test(s) are still executing - please try again later.`);
-    }
+    // Wait semantics (-w minutes), the same as apex coverage execute:
+    //   0              check once for running tests and fail if any
+    //   undefined / <0 wait without a time limit
+    //   N > 0          wait up to N minutes
+    // A limit of <= 0 means no limit to waitForApexTests, so a single check uses a 1 second limit
+    const waitCountMaxSeconds = flags.wait === 0 ? 1 : flags.wait > 0 ? flags.wait * 60 : 0;
+    await this.waitForApexTests(null, waitCountMaxSeconds);
 
     // Get Code Coverage Report
     this.UX.log('Getting Code Coverage Report Data.');
@@ -108,8 +108,9 @@ export default class Report extends CommandBase {
     }
     workbookMap.set('Apex Test Failures', sheetData);
 
-    const reportPath: string = flags.report || Report.defaultReportPath.replace(/\{ORG\}/, this.orgAlias ?? '');
-    Office.writeXlxsWorkbook(workbookMap, reportPath);
+    const reportPath = this.resolveReportPath(flags.report as string, Report.defaultReportPath);
+    this.writeWorkbook(workbookMap, reportPath);
     this.UX.log(`${reportPath} written.`);
+    return { reportPath, sheets: [...workbookMap.keys()].map((n) => n.slice(0, 31)) };
   }
 }

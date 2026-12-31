@@ -6,17 +6,21 @@ import SchemaUtils from '../../src/helpers/schema-utils.js';
 import Utils from '../../src/helpers/utils.js';
 import Setup from './setup.js';
 
-const optionsPath = Setup.getTmpPath('schema-options-options.json');
+const optionsPath = Setup.suiteTmp('schema-options', 'options.json');
 
 describe('SchemaOptions Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('schema-options');
+  });
+
   it('Creates New Object', async () => {
     const testOptions = await OptionsFactory.get(SchemaOptions);
     // It contains default data
-    expect(testOptions).is.not.null;
-    expect(testOptions!.outputDefMap).is.not.null;
+    expect(testOptions).to.be.instanceOf(SchemaOptions);
+    expect(testOptions!.outputDefMap).to.be.instanceOf(Map);
     for (const [name, outputDefs] of testOptions!.outputDefMap) {
-      expect(name).is.not.null;
-      expect(outputDefs).is.not.null;
+      expect(name).to.be.a('string').that.is.not.empty;
+      expect(outputDefs).to.be.an('array');
       expect(outputDefs.length).to.not.equal(0);
     }
     expect(testOptions!.excludeFieldIfTrueFilter).to.equal('');
@@ -26,26 +30,26 @@ describe('SchemaOptions Tests', () => {
       const testOptions = await OptionsFactory.get(SchemaOptions);
       testOptions!.outputDefMap = new Map<string, string[]>();
       const dynamicCode = testOptions!.getDynamicCode();
-      expect(dynamicCode).is.not.null;
+      expect(dynamicCode).to.be.a('string');
       expect(dynamicCode).to.equal('main(); function main() { const row=[];return row; }');
     });
     it('Works with outputDefs', async () => {
       const testOptions = await OptionsFactory.get(SchemaOptions);
       const dynamicCode = testOptions!.getDynamicCode('fields');
 
-      expect(dynamicCode).is.not.null;
+      expect(dynamicCode).to.be.a('string');
       expect(dynamicCode).to.contain('main(); function main() { const row=[];');
       expect(dynamicCode).to.not.contain(`if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `);
 
       const recordTypeInfosDynamicCode = testOptions!.getDynamicCode('recordTypeInfos');
-      expect(recordTypeInfosDynamicCode).is.not.null;
+      expect(recordTypeInfosDynamicCode).to.be.a('string');
       expect(recordTypeInfosDynamicCode).to.contain('main(); function main() { const row=[];');
       expect(recordTypeInfosDynamicCode).to.not.contain(
         `if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `
       );
 
       const childObjectDynamicCode = testOptions!.getDynamicCode('childRelationships');
-      expect(childObjectDynamicCode).is.not.null;
+      expect(childObjectDynamicCode).to.be.a('string');
       expect(childObjectDynamicCode).to.contain('main(); function main() { const row=[];');
       expect(childObjectDynamicCode).to.not.contain(`if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `);
 
@@ -69,7 +73,7 @@ describe('SchemaOptions Tests', () => {
       testOptions!.excludeFieldIfTrueFilter = 'item.name == "mjm"';
       const dynamicCode = testOptions!.getDynamicCode('fields');
 
-      expect(dynamicCode).is.not.null;
+      expect(dynamicCode).to.be.a('string');
       expect(dynamicCode).to.contain('main(); function main() { const row=[];');
 
       expect(dynamicCode).to.contain(`if( ${testOptions!.excludeFieldIfTrueFilter} ) { return []; } `);
@@ -89,7 +93,9 @@ describe('SchemaOptions Tests', () => {
       schemaOptions.excludeCustomObjectNames = [];
       schemaOptions.includeCustomObjectNames = [];
       schemaOptions.outputDefMap = new Map<string, string[]>();
-      expect(await schemaOptions.load(optionsPath)).to.not.be.null;
+      await schemaOptions.load(optionsPath);
+      expect(await Utils.pathExists(optionsPath)).to.be.true;
+      expect(schemaOptions.outputDefMap.size).to.be.greaterThan(0);
     });
     it('Loads options (fields)', async () => {
       const schemaOptions = new SchemaOptions();
@@ -105,15 +111,15 @@ describe('SchemaOptions Tests', () => {
         `PicklistValueDefault|getPicklistDefaultValue(${SchemaUtils.CONTEXT_FIELD})`,
       ]);
       let fields = schemaOptions.getEntityDefinitionFields();
-      expect(fields).to.not.be.null;
+      expect(fields).to.deep.equal([]);
       // expect(fields.length).to.be.greaterThan(0);
 
       fields = schemaOptions.getEntityDefinitionFields('fields');
-      expect(fields).to.not.be.null;
+      expect(fields).to.deep.equal([]);
       // expect(fields.length).to.be.greaterThan(0);
 
       fields = schemaOptions.getEntityDefinitionFields('bogus');
-      expect(fields).to.not.be.null;
+      expect(fields).to.deep.equal([]);
     });
     it('Loads options (recordTypeInfos)', async () => {
       const schemaOptions = new SchemaOptions();
@@ -125,7 +131,7 @@ describe('SchemaOptions Tests', () => {
         `IsMaster|${SchemaUtils.CONTEXT_FIELD}.master`,
       ]);
       const recordTypeInfos = schemaOptions.getEntityDefinitionFields('recordTypeInfos');
-      expect(recordTypeInfos).to.not.be.null;
+      expect(recordTypeInfos).to.be.an('array');
       expect(recordTypeInfos.length).to.equal(0);
     });
     it(`Saves`, async () => {
@@ -144,12 +150,13 @@ describe('SchemaOptions Tests', () => {
 
       schemaOptions = (await OptionsFactory.get(SchemaOptions, optionsPath))!;
       // It contains default data
-      expect(schemaOptions).is.not.null;
+      expect(schemaOptions).to.be.instanceOf(SchemaOptions);
+      expect(schemaOptions.outputDefMap.get('fields')).to.have.length(8);
     });
   });
 
   describe('definitions and persistence', () => {
-    const gapsPath = Setup.getTmpPath('schema-options-gaps.json');
+    const gapsPath = Setup.suiteTmp('schema-options', 'gaps.json');
     afterEach(async () => {
       await Utils.deleteFile(gapsPath);
     });
@@ -226,7 +233,7 @@ describe('SchemaOptions Tests', () => {
     });
 
     it('rejects an options file that is not valid JSON', async () => {
-      await fs.mkdir(Setup.tmpPath, { recursive: true });
+      await fs.mkdir(Setup.suiteTmp('schema-options'), { recursive: true });
       await fs.writeFile(gapsPath, '{ not json');
       let message = '';
       try {

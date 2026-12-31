@@ -34,12 +34,25 @@ describe('Sf Permission Tests', () => {
   describe(testName + ' Tests', () => {
     it(testName + ' has arrays', () => {
       for (const item of SfPermission.defaultPermissionMetaTypes) {
-        expect(item).to.not.be.null;
+        expect(item).to.be.a('string').that.is.not.empty;
       }
 
       for (const item of SfPermission.permissionSetMetaTypes) {
-        expect(item).to.not.be.null;
+        expect(item).to.be.a('string').that.is.not.empty;
       }
+    });
+    it('uses Metadata API type names (they are passed to listMetadata)', () => {
+      // 'PageAccesses' is the profile XML collection, not a type: a real org rejects it with INVALID_TYPE
+      expect(SfPermission.permissionSetMetaTypes).to.deep.equal([
+        'ApexClass',
+        'ApexPage',
+        'CustomApplication',
+        'CustomObject',
+        'CustomField',
+        'CustomTab',
+        'RecordType',
+        'Layout',
+      ]);
     });
   });
 
@@ -59,28 +72,28 @@ describe('Sf Permission Tests', () => {
     });
     it('Can Load Profile Metadata', async () => {
       const profileJson = await Utils.readObjectFromXmlFile(profileMetadataFilePath);
-      expect(profileJson).to.not.be.null;
+      expect(profileJson).to.be.an('object');
 
       const permissionSet = PermissionSet.fromJson(permissionSetMetadataFilePath, profileJson);
-      expect(permissionSet).is.not.null;
-      expect(permissionSet!.name).is.not.null;
+      expect(permissionSet).to.be.instanceOf(PermissionSet);
+      expect(permissionSet!.name).to.be.a('string').that.is.not.empty;
       expect(permissionSetMetadataFilePath.includes(permissionSet!.name)).to.be.true;
     });
     it('Can Load PermissionSet Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permissionSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
-      expect(permissionSet).is.not.null;
-      expect(permissionSet!.name).is.not.null;
+      expect(permissionSet).to.be.instanceOf(PermissionSet);
+      expect(permissionSet!.name).to.be.a('string').that.is.not.empty;
       expect(permissionSetMetadataFilePath.includes(permissionSet!.name)).to.be.true;
 
       const obj = permissionSet!.toObj();
-      expect(obj).is.not.null;
+      expect(obj).to.be.an('object').that.is.not.empty;
 
       for (const value of SfPermission.permissionSetMetaTypes) {
         const permColl = permissionSet!.getPermissionCollection(value);
-        expect(permColl).is.not.null;
+        expect(permColl).to.be.instanceOf(Map);
       }
 
       const permColl = permissionSet!.getPermissionCollection('bogus');
@@ -106,11 +119,11 @@ describe('Sf Permission Tests', () => {
     });
     it('Can Load Metadata', async () => {
       const objectJson = await Utils.readObjectFromXmlFile(objectMetadataFilePath);
-      expect(objectJson).to.not.be.null;
+      expect(objectJson).to.be.an('object');
 
       const objectDetail = ObjectDetail.fromJson(objectMetadataFilePath, objectJson);
-      expect(objectDetail).is.not.null;
-      expect(objectDetail!.name).is.not.null;
+      expect(objectDetail).to.be.instanceOf(ObjectDetail);
+      expect(objectDetail!.name).to.be.a('string').that.is.not.empty;
       expect(objectMetadataFilePath.includes(objectDetail!.name)).to.be.true;
 
       const obj = objectDetail!.toObj();
@@ -133,11 +146,11 @@ describe('Sf Permission Tests', () => {
     });
     it('Can Load Metadata', async () => {
       const fieldJson = await Utils.readObjectFromXmlFile(fieldMetadataFilePath);
-      expect(fieldJson).to.not.be.null;
+      expect(fieldJson).to.be.an('object');
 
       const fieldDetail = FieldDetail.fromJson(fieldMetadataFilePath, fieldJson);
-      expect(fieldDetail).is.not.null;
-      expect(fieldDetail!.name).is.not.null;
+      expect(fieldDetail).to.be.instanceOf(FieldDetail);
+      expect(fieldDetail!.name).to.be.a('string').that.is.not.empty;
       expect(fieldMetadataFilePath.includes(fieldDetail!.name.split('.')[1])).to.be.true;
 
       const obj = fieldDetail!.toObj();
@@ -152,19 +165,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = FieldPermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(FieldPermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.fieldPermissions) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
     });
@@ -177,19 +190,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = ClassPermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(ClassPermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.classAccesses) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
     });
@@ -202,19 +215,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = UserPermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(UserPermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.userPermissions) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
     });
@@ -227,19 +240,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = PagePermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(PagePermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.pageAccesses) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
     });
@@ -252,21 +265,42 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = LayoutAssignment.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(LayoutAssignment);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.layoutAssignments) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
+    });
+  });
+
+  describe('LayoutAssignment keys', () => {
+    it('keeps one entry per layout + recordType', () => {
+      const json = {
+        Profile: {
+          layoutAssignments: [
+            { layout: 'Account-Layout' },
+            { layout: 'Account-Layout', recordType: 'Account.A' },
+            { layout: 'Account-Layout', recordType: 'Account.B' },
+            { layout: 'Account-Layout', recordType: 'Account.B' },
+          ],
+        },
+      };
+      const permSet = PermissionSet.fromJson('x.profile-meta.xml', json);
+      expect(Array.from(permSet!.layoutAssignments.keys())).to.deep.equal([
+        'Account-Layout|',
+        'Account-Layout|Account.A',
+        'Account-Layout|Account.B',
+      ]);
     });
   });
 
@@ -277,19 +311,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = RecordTypePermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(RecordTypePermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.recordTypeVisibilities) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
     });
@@ -302,19 +336,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = ApplicationPermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(ApplicationPermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.applicationVisibilities) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
         break;
       }
     });
@@ -327,19 +361,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = TabPermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(TabPermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.tabVisibilities) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
       }
     });
   });
@@ -351,19 +385,19 @@ describe('Sf Permission Tests', () => {
       expect(perm).is.null;
 
       perm = ObjectPermission.fromJson({});
-      expect(perm).is.not.null;
+      expect(perm).to.be.instanceOf(ObjectPermission);
       expect(perm!.name).is.undefined;
     });
     it(testName + ' can Load Metadata', async () => {
       const permissionSetJson = await Utils.readObjectFromXmlFile(permissionSetMetadataFilePath);
-      expect(permissionSetJson).to.not.be.null;
+      expect(permissionSetJson).to.be.an('object');
 
       const permSet = PermissionSet.fromJson(permissionSetMetadataFilePath, permissionSetJson);
       for (const [key, perm] of permSet!.objectPermissions) {
-        expect(key).is.not.null;
-        expect(perm.toObj()).is.not.null;
-        expect(perm.toString()).is.not.null;
-        expect(SfPermission.getPermissionString(perm)).is.not.null;
+        expect(key).to.be.a('string').that.is.not.empty;
+        expect(perm.toObj()).to.be.an('object').that.is.not.empty;
+        expect(perm.toString()).to.be.a('string');
+        expect(SfPermission.getPermissionString(perm)).to.be.a('string');
       }
     });
   });

@@ -9,29 +9,20 @@ class TestFieldOptions extends FieldOptions {}
 const simpleName = 'template__c';
 const sObjectJsonFilePath = path.join(Setup.testFilesPath, simpleName + '.json');
 const templateObject = await Setup.loadDescribeSObjectResult(sObjectJsonFilePath);
-const fieldOptions = new TestFieldOptions();;
-
 
 describe('FieldOptions Tests', () => {
   it('Can handle null', async () => {
-    const result = fieldOptions.removeExcluded(null as unknown as Field[]);
-    expect(result).to.be.null;
+    const fieldOptions = new TestFieldOptions();
+    await fieldOptions.loadDefaults();
+    expect(fieldOptions.isExcluded(null as unknown as Field)).to.be.false;
   });
 
   it('Can excludeFields', async () => {
-    fieldOptions.excludeRules = new Map<string,any>([
-      ['createable', false]
-    ]);
-    const expectedFields: Field[] = [];
-    for(const field of templateObject.fields) {
-      if(field.createable) {
-        expectedFields.push(field);
-      }
-    } 
-    const result = fieldOptions.removeExcluded(templateObject.fields);
-    expect(result).to.not.be.undefined;
-    expect(result).to.not.be.null;
-
-    expect(result.length).to.equal(expectedFields.length);
+    const fieldOptions = new TestFieldOptions();
+    fieldOptions.excludeRules = new Map<string, any>([['createable', false]]);
+    const expectedFields = templateObject.fields.filter((field) => field.createable);
+    const included = templateObject.fields.filter((field) => !fieldOptions.isExcluded(field));
+    expect(included.length).to.be.greaterThan(0);
+    expect(included.length).to.equal(expectedFields.length);
   });
-}).timeout(0);
+});

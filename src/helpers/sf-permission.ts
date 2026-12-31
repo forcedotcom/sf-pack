@@ -452,7 +452,8 @@ export class PermissionSet extends Named {
     }
     for (const layoutAss of root.layoutAssignments || []) {
       const layoutAssignment = LayoutAssignment.fromJson(layoutAss)!;
-      permSet.layoutAssignments.set(layoutAssignment.name, layoutAssignment);
+      // A layout can be assigned once per record type: key on both
+      permSet.layoutAssignments.set(`${layoutAssignment.name}|${layoutAssignment.recordType ?? ''}`, layoutAssignment);
     }
     return permSet;
   }
@@ -489,7 +490,6 @@ export class PermissionSet extends Named {
   }
 
   public getPermissionCollection(metadataName: string): Map<string, MetaDataPermission> | null {
-    // const enumValue = metadataName as SfPermission;
     switch (metadataName) {
       case SfPermission.apexPage:
         return this.pageAccesses;

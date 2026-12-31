@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'chai';
-import { FileBase } from '../../src/helpers/file-base.js';
-import Utils, { RestResult } from '../../src/helpers/utils.js';
+import { FileActionResult, FileBase } from '../../src/helpers/file-base.js';
+import Utils from '../../src/helpers/utils.js';
 import Setup from './setup.js';
 import { MockOrg, MockTestContext } from './mock-org.js';
 import { runCommand } from './command-test.js';
@@ -31,7 +31,7 @@ class TestFileCommand extends FileBase {
     return Promise.resolve();
   }
 
-  protected doFileAction(record: object): Promise<RestResult> {
+  protected doFileAction(record: object): Promise<FileActionResult> {
     TestFileCommand.seen.push({ counter: this.counter, record });
     TestFileCommand.snapshot = {
       records: this.records,
@@ -39,13 +39,12 @@ class TestFileCommand extends FileBase {
       filesPath: this.filesPath,
       metadataType: this.metadataType,
       metadataName: this.metadataName,
-      hasClient: this.sfClient != null,
     };
     const id = (record as any).Id as string;
     if (TestFileCommand.failIds.has(id)) {
       this.errors.push(`failed: ${id}`);
     }
-    return Promise.resolve(new RestResult());
+    return Promise.resolve({ isError: false });
   }
 }
 
@@ -53,13 +52,18 @@ class TestFileCommand extends FileBase {
 class BareFileCommand extends FileBase {
   public static ids: string[] = [];
 
-  protected doFileAction(record: object): Promise<RestResult> {
+  protected doFileAction(record: object): Promise<FileActionResult> {
     BareFileCommand.ids.push((record as any).Id as string);
-    return Promise.resolve(new RestResult());
+    return Promise.resolve({ isError: false });
   }
 }
 
 describe('FileBase Tests', () => {
+
+  after(async () => {
+    await Setup.removeSuiteTmp('file-base');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
   let dir: string;
@@ -69,7 +73,7 @@ describe('FileBase Tests', () => {
     TestFileCommand.reset();
     mockOrg = new MockOrg($$);
     await mockOrg.init();
-    dir = Setup.getTmpPath(`file-base-${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+    dir = Setup.suiteTmp('file-base');
     await Utils.mkDirPath(dir);
     csv = path.join(dir, 'records.csv');
     await fs.writeFile(csv, '"Id","PathOnClient"\n"001","a.txt"\n"002","b.txt"\n"003","c.txt"\n');
@@ -97,7 +101,6 @@ describe('FileBase Tests', () => {
       filesPath: undefined,
       metadataType: 'ContentVersion',
       metadataName: 'ContentVersion.VersionData',
-      hasClient: true,
     });
   });
 

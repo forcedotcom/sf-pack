@@ -1,6 +1,9 @@
 import { CommandBase } from '../../helpers/command-base.js';
 import { TemplateOptions } from '../../helpers/template-options.js';
-export default class Template extends CommandBase {
+export type TemplateResult = {
+    reportPaths: string[];
+};
+export default class Template extends CommandBase<TemplateResult> {
     static description: string;
     static defaultReportPath: string;
     static examples: string[];
@@ -10,5 +13,5 @@ export default class Template extends CommandBase {
         options: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
     protected options: TemplateOptions;
-    protected runInternal(): Promise<void>;
+    protected runInternal(): Promise<TemplateResult | undefined>;
 }

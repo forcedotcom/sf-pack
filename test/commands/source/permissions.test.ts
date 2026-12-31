@@ -11,6 +11,11 @@ import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 
 describe('source permissions Tests', () => {
+
+  after(async () => {
+    await Setup.removeSuiteTmp('source-permissions');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
   let dir: string;
@@ -31,7 +36,7 @@ describe('source permissions Tests', () => {
     originalCwd = process.cwd();
     mockOrg = new MockOrg($$);
     await mockOrg.init();
-    dir = path.resolve(Setup.getTmpPath(`src-perm-${Date.now()}-${Math.floor(Math.random() * 1e6)}`));
+    dir = path.resolve(Setup.suiteTmp('source-permissions'));
     srcDir = path.join(dir, 'force-app');
     reportPath = path.join(dir, 'report.xlsx');
     // copy the fixtures so nothing under test/files can be touched
@@ -53,6 +58,24 @@ describe('source permissions Tests', () => {
   afterEach(async () => {
     process.chdir(originalCwd);
     await Utils.deleteDirectory(dir);
+  });
+
+  it('returns the report path and sheet names as the command result', async () => {
+    const { result } = await runCommand(Permissions, ['-p', srcDir, '-r', reportPath], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      reportPath,
+      sheets: [
+        'Objects',
+        'Fields',
+        'Users',
+        'Apex Classes',
+        'Apex Pages',
+        'Applications',
+        'Tabs',
+        'Record Types',
+      ],
+    });
   });
 
   it('writes an xlsx report with a column per profile / permission set', async () => {
@@ -126,6 +149,19 @@ describe('source permissions Tests', () => {
     expect(process.cwd()).to.equal(originalCwd);
     const objects = (await sheets())['Objects'];
     expect(objects[0]).to.deep.equal(['API Name', 'SetOne', 'Other', 'sample']);
+  });
+
+  it('replaces {ORG} in the -r path with the org username', async () => {
+    const { result, exitCode } = await runCommand(
+      Permissions,
+      ['-p', srcDir, '-r', path.join(dir, 'report-{ORG}.xlsx')],
+      $$,
+      mockOrg
+    );
+    const expected = path.join(dir, `report-${mockOrg.testData.username}.xlsx`);
+    expect(exitCode).to.equal(0);
+    expect((result as { reportPath: string }).reportPath).to.equal(expected);
+    expect((await fs.stat(expected)).isFile()).to.be.true;
   });
 
   it('keeps a profile and a permission set with the same name in separate columns', async () => {

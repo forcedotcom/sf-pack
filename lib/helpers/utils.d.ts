@@ -1,96 +1,42 @@
-import * as xml2js from 'xml2js';
-import { Logger } from '@salesforce/core';
-import { Options as CsvOptions } from 'csv-stringify';
-export declare const NO_CONTENT_CODE = 204;
-export type HttpResponse = {
-    statusCode: number;
-    headers: Record<string, string>;
-    body?: Buffer;
-    errorMessage?: string;
-};
-export type HttpTransport = (action: RestAction, url: string, data: any, headers: any, validStatusCodes: number[]) => Promise<HttpResponse>;
-export declare class DefaultOptions implements CsvOptions {
-    quoted: boolean;
-    record_delimiter: string;
-}
-export declare enum LoggerLevel {
-    trace = "trace",
-    debug = "debug",
-    info = "info",
-    warn = "warn",
-    error = "error",
-    fatal = "fatal"
-}
-export declare enum RestAction {
-    GET = "GET",
-    PUT = "PUT",
-    POST = "POST",
-    DELETE = "DELETE",
-    PATCH = "PATCH"
-}
-export declare const bentTransport: HttpTransport;
-export declare enum IOItem {
-    File = "File",
-    Folder = "Folder",
-    Both = "Both",
-    Unknown = "Unknown"
-}
-export declare class RestResult {
-    id: string | null | undefined;
-    code: number | undefined;
-    body: any;
-    isError: boolean;
-    contentType: string | undefined;
-    isBinary: boolean;
-    headers: any;
-    get isRedirect(): boolean;
-    get redirectUrl(): string | undefined;
-    throw(): Error | void;
-    getContent(): any;
-    private getError;
-}
+import { FsUtils, IOItem } from './fs-utils.js';
+import { XmlUtils } from './xml-utils.js';
+import { CsvUtils, DefaultOptions } from './csv-utils.js';
+export { IOItem, DefaultOptions };
 export default class Utils {
-    static logger: Logger;
-    static httpTransport: HttpTransport;
-    static isJsonEnabled: boolean;
-    static ReadFileBase64EncodingOption: {
-        encoding: string;
-    };
-    static tempFilesPath: string;
-    static defaultXmlOptions: xml2js.BuilderOptions;
-    static getFiles(folderPath: string, isRecursive?: boolean): AsyncGenerator<string, void, void>;
-    static getFolders(folderPath: string, isRecursive?: boolean): AsyncGenerator<string, void, void>;
-    static replaceBackslashes(pathWithBackslashes: string): string;
-    static getItems(rootPath: string, itemKind: IOItem, isRecursive?: boolean, depth?: number): AsyncGenerator<string, void, void>;
-    static readFileLines(filePath: string): AsyncGenerator<string, void, void>;
-    static readFile(filePath: string, options?: any): Promise<string | null>;
-    static pathExists(pathToCheck: string): Promise<boolean>;
-    static getPathStat(pathToCheck: string): Promise<any>;
-    static getPathKind(pathToCheck: string): Promise<IOItem>;
-    static isENOENT(err: any): boolean;
-    static mkDirPath(destination: string, hasFileName?: boolean): Promise<void>;
-    static copyFile(source: string, destination: string): Promise<void>;
+    static getFiles: typeof FsUtils.getFiles;
+    static getFolders: typeof FsUtils.getFolders;
+    static getItems: typeof FsUtils.getItems;
+    static replaceBackslashes: typeof FsUtils.replaceBackslashes;
+    static readFileLines: typeof FsUtils.readFileLines;
+    static readFile: typeof FsUtils.readFile;
+    static pathExists: typeof FsUtils.pathExists;
+    static getPathStat: typeof FsUtils.getPathStat;
+    static getPathKind: typeof FsUtils.getPathKind;
+    static isENOENT: typeof FsUtils.isENOENT;
+    static mkDirPath: typeof FsUtils.mkDirPath;
+    static copyFile: typeof FsUtils.copyFile;
+    static deleteFile: typeof FsUtils.deleteFile;
+    static deleteDirectory: typeof FsUtils.deleteDirectory;
+    static writeFile: typeof FsUtils.writeFile;
+    static setCwd: typeof FsUtils.setCwd;
+    static normalizePath: typeof FsUtils.normalizePath;
+    static isUnder: typeof FsUtils.isUnder;
+    static getMIMEType: typeof FsUtils.getMIMEType;
+    static selectXPath: typeof XmlUtils.selectXPath;
+    static writeObjectToXml: typeof XmlUtils.writeObjectToXml;
+    static writeObjectToXmlFile: typeof XmlUtils.writeObjectToXmlFile;
+    static readObjectFromXmlFile: typeof XmlUtils.readObjectFromXmlFile;
+    static parseObjectFromXml: typeof XmlUtils.parseObjectFromXml;
+    static parseDelimitedLine: typeof CsvUtils.parseDelimitedLine;
+    static parseCSVFile: typeof CsvUtils.parseCSVFile;
+    static writeCSVFile: typeof CsvUtils.writeCSVFile;
+    static get ReadFileBase64EncodingOption(): typeof FsUtils.ReadFileBase64EncodingOption;
+    static get tempFilesPath(): string;
+    static get defaultXmlOptions(): typeof XmlUtils.defaultXmlOptions;
+    static set ReadFileBase64EncodingOption(value: typeof FsUtils.ReadFileBase64EncodingOption);
+    static set tempFilesPath(value: string);
+    static set defaultXmlOptions(value: typeof XmlUtils.defaultXmlOptions);
     static sortArray(array: any[]): any[];
-    static selectXPath(xml: string, xPaths: string[]): Map<string, string[] | null> | undefined;
-    static deleteFile(filePath: string): Promise<boolean>;
     static sleep(sleepMilliseconds?: number): Promise<void>;
-    static getFieldValues(records: any[], fieldName?: string, mustHaveValue?: boolean): Array<string | null> | undefined;
-    static getFieldValue(record: any, fieldName?: string, mustHaveValue?: boolean): string | null;
     static unmaskEmail(email: string, mask?: string): string | undefined;
-    static writeObjectToXml(metadata: any, xmlOptions?: xml2js.BuilderOptions): string | undefined;
-    static writeObjectToXmlFile(filePath: string, metadata: any, xmlOptions?: xml2js.BuilderOptions): Promise<string | undefined>;
-    static readObjectFromXmlFile(filePath: string, xmlOptions?: xml2js.ParserOptions): Promise<any>;
-    static parseObjectFromXml(xml: string, xmlOptions?: xml2js.ParserOptions): Promise<any>;
-    static setCwd(newCwdPath: string): string | undefined;
-    static deleteDirectory(dirPath: string, recursive?: boolean): Promise<boolean>;
-    static writeFile(filePath: string, contents: any): Promise<void>;
-    static chunkRecords(recordsToChunk: any[], chunkSize: number): any[];
-    static getRestResult(action: RestAction, url: string, parameter?: any, headers?: any, validStatusCodes?: number[], isFollowRedirects?: boolean): Promise<RestResult | undefined>;
-    static toRestResult(response: HttpResponse): RestResult;
-    static normalizePath(filePath: string): string;
-    static parseDelimitedLine(delimitedLine: string, delimiter?: string, wrapperChars?: string[], skipChars?: string[]): string[] | undefined;
-    static parseCSVFile(csvFilePath: string, delimiter?: string, wrapperChars?: string[]): AsyncGenerator<any, void, void>;
-    static getMIMEType(filename: string): string;
-    static stripANSI(input: string, onlyFirst?: boolean): string;
-    static writeCSVFile(csvFilePath: string, data: any[][], csvOptions?: CsvOptions): Promise<void>;
 }

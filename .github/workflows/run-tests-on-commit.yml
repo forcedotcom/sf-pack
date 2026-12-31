@@ -11,17 +11,62 @@ on:
       - 'development'
       - 'main'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test-node-package:
+  # Static checks (build = compile + lint, plus type-check of the tests). Runs once; independent of OS / node version.
+  static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install -g @salesforce/cli
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn build
+      - run: yarn test:compile
+
+  # Unit tests (with the c8 thresholds from .c8rc.json) on each OS / node combination.
+  unit-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 'latest']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: yarn
       - run: yarn install --frozen-lockfile
       - run: yarn test:only
+
+  # Stable check name for branch protection: the required status check is "test-node-package", which the
+  # matrix jobs above can't satisfy (they report as "unit-tests (os, node)"). Passes only when static and
+  # every matrix combination passed; always() makes it report (as failed) when one of them fails or is cancelled.
+  test-node-package:
+    if: always()
+    needs: [static, unit-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+        run: |
+          echo "static: $STATIC_RESULT, unit-tests: $UNIT_RESULT"
+          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_RESULT" != "success" ]; then
+            exit 1
+          fi
 
   # Integration tests (NUTs) against a scratch org. Needs the TESTKIT_AUTH_URL repository secret
   # (SFDX auth URL of a Dev Hub). Without the secret every step after the check is skipped and the job succeeds.
@@ -29,7 +74,9 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    concurrency: nuts
+    concurrency:
+      group: nuts
+      cancel-in-progress: false
     env:
       TESTKIT_AUTH_URL: ${{ secrets.TESTKIT_AUTH_URL }}
     steps:
@@ -48,6 +95,7 @@ jobs:
         if: steps.hub.outputs.enabled == 'true'
         with:
           node-version: 22
+          cache: yarn
       - name: Install Salesforce CLI
         if: steps.hub.outputs.enabled == 'true'
         run: npm install -g @salesforce/cli

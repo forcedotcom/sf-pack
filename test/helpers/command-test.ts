@@ -37,6 +37,8 @@ export type CommandResult = {
   json: unknown[];
   /** Options passed to table() */
   tables: unknown[];
+  /** The value returned by Cmd.run() (the --json result) */
+  result?: unknown;
   /** Error thrown out of run() (i.e. not handled by CommandBase) */
   error?: Error;
   /** The raw stubs, for any other assertion (styledHeader, url, info, ...) */
@@ -101,8 +103,9 @@ export async function runCommand(
   const savedExitCode = process.exitCode;
   process.exitCode = undefined;
   let error: Error | undefined;
+  let result: unknown;
   try {
-    await Cmd.run(args, repoRoot);
+    result = await Cmd.run(args, repoRoot);
   } catch (err) {
     error = err as Error;
   }
@@ -116,6 +119,7 @@ export async function runCommand(
     exitCode,
     json: chronological(uxStubs.styledJSON, cmdStubs.logJson, cmdStubs.styledJSON).map((a) => a[0]),
     tables: chronological(uxStubs.table, cmdStubs.table).map((a) => a[0]),
+    result,
     error,
     uxStubs,
     cmdStubs,

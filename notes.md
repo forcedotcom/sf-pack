@@ -135,6 +135,27 @@ SF_PACK_TEST_USERNAME=your.user@your-org.com yarn test:nuts
 Use a disposable org that you own, never a shared or production org. The NUTs create and delete Account records and upload a file.
 `test/ignore-before.test.ts` (the old way of setting `Setup.username`) is no longer needed and can be deleted.
 
+### End-to-end command tests (test/e2e) against your own org
+`yarn test:e2e` builds, then runs every command through the built CLI (`node bin/run.js <command> --target-org <org> --json`)
+in a child process and checks the exit code and the `--json` result. It uses the org alias `sf-pack` by default; set
+`SF_PACK_E2E_ORG` to use another authorized org. The suites live in `test/e2e/*.e2e.ts`, use their own mocha config
+(`test/e2e/.mocharc.json`, no network guard, no c8), and never run as part of `yarn test` or `yarn test:nuts`.
+
+Before any test runs, the preflight hook (`test/e2e/hooks.ts`) deploys `test/force-app` to the org with no sync check:
+the local files always win. The e2e org is meant to be disposable, i.e. a new sandbox created just for these tests,
+so it is out of sync by definition. The suites create and clean up their own records. `SF_PACK_E2E_DEPLOY=skip` skips
+the deploy for faster reruns against an org that already has the metadata.
+
+```sh
+yarn test:e2e
+SF_PACK_E2E_DEPLOY=skip yarn test:e2e
+```
+
+Each suite works in its own temp project under `test/tmp/e2e/<suite>` (removed afterwards), so `apex scaffold` and
+`schema profile retrieve` never write into `test/force-app`. **The suite changes the org for real**:
+it inserts and then deletes ContentVersions, deletes the running user's Developer Console workspaces, runs all local Apex
+tests twice (DailyAsyncApexTests limit), and deletes all ApexCodeCoverageAggregate rows (Salesforce re-derives them at once, with new ids). Use a disposable org.
+
 ### Getting a free org
 A Trailhead Playground cannot be a Dev Hub, so it cannot create scratch orgs.
 It can still be used as a bring-your-own org: create it under **Hands-On Orgs** at https://trailhead.salesforce.com and authorize it with `sf org login web --alias sf-pack-test`.

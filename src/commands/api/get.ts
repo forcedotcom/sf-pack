@@ -1,9 +1,11 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import Utils from '../../helpers/utils.js';
-import { SfClient, ApiKind } from '../../helpers/sf-client.js';
+import SfConnection from '../../helpers/sf-connection.js';
 
-export default class Get extends CommandBase {
+export type ApiGetResult = { ids: string[]; files: string[] };
+
+export default class Get extends CommandBase<ApiGetResult> {
   public static description = CommandBase.messages.getMessage('api.get.commandDescription');
 
   public static examples = [
@@ -41,25 +43,30 @@ export default class Get extends CommandBase {
     ...CommandBase.flags,
   };
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<ApiGetResult> {
     const { flags } = await this.parse(Get);
-    const apiKind = flags.tooling ? ApiKind.TOOLING : ApiKind.DEFAULT;
-
-    const sfClient = new SfClient(this.requiredOrg);
+    const conn = this.requiredOrg.getConnection();
+    const [sobjectType, fieldName] = (flags.metadata as string).split('.');
+    if (fieldName && flags.tooling) {
+      this.raiseError(`Blob field access (${flags.metadata as string}) is not supported with the tooling API.`);
+    }
+    const baseUrl = `${SfConnection.baseUrl(conn)}${flags.tooling ? '/tooling' : ''}`;
 
     const ids = await CommandBase.readIdsFromFlagOrFile(flags.ids as string);
-    for await (const response of sfClient.getByIds(flags.metadata as string, ids, apiKind)) {
+    const result: ApiGetResult = { ids: [], files: [] };
+    for (const id of ids) {
       const outFilePath: string = flags.file || '{Id}.json';
-      const content = response.getContent();
-      if (!response.id) {
-        this.raiseError('The API response did not contain a record Id.');
-      }
-      const id = response.id;
-      if (response.isBinary) {
-        await Utils.writeFile(outFilePath.replace('{Id}', id), content);
+      const filePath = outFilePath.replace('{Id}', id);
+      await Utils.mkDirPath(filePath, true);
+      if (fieldName) {
+        await Utils.writeFile(filePath, await SfConnection.getBlob(conn, sobjectType, id, fieldName));
       } else {
-        await Utils.writeFile(outFilePath.replace('{Id}', id), JSON.stringify(content));
+        const record = await conn.request<unknown>(`${baseUrl}/sobjects/${sobjectType}/${id}`);
+        await Utils.writeFile(filePath, JSON.stringify(record));
       }
+      result.ids.push(id);
+      result.files.push(filePath);
     }
+    return result;
   }
 }

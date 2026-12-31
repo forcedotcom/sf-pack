@@ -5,9 +5,13 @@ import { OptionsFactory } from '../../src/helpers/options-factory.js';
 import Utils from '../../src/helpers/utils.js';
 import Setup from './setup.js';
 
-const optionsPath = Setup.getTmpPath('unmask-options-gaps.json');
+const optionsPath = Setup.suiteTmp('unmask-options', 'options.json');
 
-describe('UnmaskOptions Tests', () => {
+describe('UnmaskOptions Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('unmask-options');
+  });
+
   afterEach(async () => {
     await Utils.deleteFile(optionsPath);
   });

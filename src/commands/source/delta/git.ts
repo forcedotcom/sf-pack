@@ -1,11 +1,13 @@
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../../helpers/command-base.js';
 import Utils from '../../../helpers/utils.js';
-import { DeltaCommandBase } from '../../../helpers/delta-command.js';
+import { DeltaCommandBase, DeltaResult } from '../../../helpers/delta-command.js';
 import { DeltaProvider, Delta } from '../../../helpers/delta-provider.js';
 import { DeltaOptions } from '../../../helpers/delta-options.js';
 
-export default class Git extends CommandBase {
+export type GitResult = DeltaResult;
+
+export default class Git extends CommandBase<GitResult> {
   public static description = CommandBase.messages.getMessage('source.delta.git.commandDescription');
 
   public static examples = [
@@ -33,7 +35,7 @@ export default class Git extends CommandBase {
       source = source ? Utils.normalizePath(source) : this.deltaOptions.source;
       for (const [deltaFile, deltaKind] of this.deltas) {
         // Did we exclude the filepath?
-        if (!deltaFile.startsWith(source)) {
+        if (!Utils.isUnder(deltaFile, source)) {
           await this.logMessage(`Skipping delta file line: '${deltaFile}' not in source path: '${source}'.`, true);
           continue;
         }
@@ -60,14 +62,30 @@ export default class Git extends CommandBase {
   protected name = 'git';
   protected deltas = new Map<string, string>();
 
-  protected async runInternal(): Promise<void> {
+  protected async runInternal(): Promise<GitResult | undefined> {
     const { flags } = await this.parse(Git);
+    if (flags.options) {
+      // A missing options file is created with the defaults and the command stops
+      if (!(await this.loadOptionsFile(DeltaOptions, flags.options as string))) {
+        return undefined;
+      }
+      const ignored = DeltaCommandBase.getIgnoredFlags(flags, 'git');
+      if (ignored.length) {
+        this.warn(`-o was specified: ignoring --${ignored.join(', --')}; the values in the options file are used.`);
+      }
+    }
     const deltaOptions = await DeltaCommandBase.getDeltaOptions(flags);
-    if (!deltaOptions.deltaFilePath) {
+    if (!flags.options && flags.git) {
       deltaOptions.deltaFilePath = flags.git;
+    }
+    const missing = DeltaCommandBase.getMissingOptions(deltaOptions, '-g/--git');
+    if (missing) {
+      this.raiseError(missing);
     }
 
     const provider = new Git.gitDeltaProvider();
-    await provider.run(deltaOptions);
+    provider.debugLog = (message: string): void => this.debug(message);
+    provider.isConsoleQuiet = this.jsonEnabled();
+    return (await provider.run(deltaOptions)) as GitResult;
   }
 }

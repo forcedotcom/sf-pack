@@ -34,9 +34,13 @@ const failureRow = {
 };
 
 describe('apex coverage report Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('apex-coverage-report');
+  });
+
   const $$ = new MockTestContext();
   let mockOrg: MockOrg;
-  const reportPath = path.join(Setup.tmpPath, 'coverage-report-test.xlsx');
+  const reportPath = Setup.suiteTmp('apex-coverage-report', 'report.xlsx');
 
   const sheet = (name: string): string[][] => {
     const wb = readFile(reportPath);
@@ -44,7 +48,7 @@ describe('apex coverage report Tests', () => {
   };
 
   beforeEach(async () => {
-    await fs.mkdir(Setup.tmpPath, { recursive: true });
+    await fs.mkdir(Setup.suiteTmp('apex-coverage-report'), { recursive: true });
     await fs.rm(reportPath, { force: true });
     mockOrg = new MockOrg($$);
     await mockOrg.init();
@@ -52,6 +56,19 @@ describe('apex coverage report Tests', () => {
 
   afterEach(async () => {
     await fs.rm(reportPath, { force: true });
+  });
+
+  it('returns the report path and the sheet names as the result', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, coverageRows, { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, [failureRow]);
+
+    const { result } = await runCommand(Report, ['-r', reportPath], $$, mockOrg);
+
+    expect(result).to.deep.equal({
+      reportPath: path.resolve(reportPath),
+      sheets: [`${mockOrg.testData.username} Code Coverage`.slice(0, 31), 'Code Coverage Details', 'Apex Test Failures'],
+    });
   });
 
   it('writes coverage, details and failures sheets', async () => {
@@ -66,7 +83,7 @@ describe('apex coverage report Tests', () => {
     expect(logs).to.deep.equal([
       'Checking for pending tests...',
       'Getting Code Coverage Report Data.',
-      `${reportPath} written.`,
+      `${path.resolve(reportPath)} written.`,
       'Done.',
     ]);
 
@@ -124,6 +141,28 @@ describe('apex coverage report Tests', () => {
     expect(sheet('Apex Test Failures')).to.have.length(1);
   });
 
+  it('replaces {ORG} in the -r path with the org alias', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, []);
+    const orgReportPath = path.resolve(
+      Setup.suiteTmp('apex-coverage-report', `report-${mockOrg.testData.username}.xlsx`)
+    );
+    await fs.rm(orgReportPath, { force: true });
+
+    const { exitCode, logs } = await runCommand(
+      Report,
+      ['-r', Setup.suiteTmp('apex-coverage-report', 'report-{ORG}.xlsx')],
+      $$,
+      mockOrg
+    );
+
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`${orgReportPath} written.`);
+    expect((await fs.stat(orgReportPath)).isFile()).to.be.true;
+    await fs.rm(orgReportPath, { force: true });
+  });
+
   it('waits for running tests and then reports', async () => {
     const counts = [2, 0];
     mockOrg.onQuery(/FROM ApexTestQueueItem/, () => new Array<unknown>(counts.shift() ?? 0).fill(queueItem));
@@ -134,7 +173,7 @@ describe('apex coverage report Tests', () => {
 
     expect(exitCode).to.equal(0);
     expect(counts).to.deep.equal([]);
-    expect(logs).to.include(`${reportPath} written.`);
+    expect(logs).to.include(`${path.resolve(reportPath)} written.`);
   });
 
   it('errors when tests are still running after the wait expires', async () => {
@@ -144,7 +183,31 @@ describe('apex coverage report Tests', () => {
 
     expect(exitCode).to.equal(1);
     expect(warnings).to.deep.equal(['3 Apex Test(s) are still executing - please try again later.']);
+    expect(logs).to.include('Checking for pending tests...');
     expect(logs).to.not.include('Getting Code Coverage Report Data.');
     expect(await fs.stat(reportPath).catch(() => null)).to.equal(null);
+  });
+
+  it('fails at once with -w 0 when tests are running', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, [queueItem, queueItem]);
+
+    const { warnings, exitCode } = await runCommand(Report, ['-r', reportPath, '-w', '0'], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['2 Apex Test(s) are still executing - please try again later.']);
+    // a single check, no polling
+    expect(mockOrg.soql.filter((q) => q.includes('FROM ApexTestQueueItem'))).to.have.length(1);
+    expect(await fs.stat(reportPath).catch(() => null)).to.equal(null);
+  });
+
+  it('reports without waiting with -w 0 when no tests are running', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, []);
+
+    const { logs, exitCode } = await runCommand(Report, ['-r', reportPath, '-w', '0'], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`${path.resolve(reportPath)} written.`);
   });
 });

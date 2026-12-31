@@ -28,11 +28,15 @@ const accountDescribe = {
 };
 
 describe('schema dictionary command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('schema-dictionary');
+  });
+
   const $$ = new MockTestContext();
-  const outDir = path.resolve(Setup.getTmpPath('schema-dictionary'));
+  const outDir = path.resolve(Setup.suiteTmp('schema-dictionary', 'out'));
   const reportPath = path.join(outDir, 'dictionary.xlsx');
   const optionsFile = path.join(outDir, 'options.json');
-  const cwdDir = path.resolve(Setup.getTmpPath('schema-dictionary-cwd'));
+  const cwdDir = path.resolve(Setup.suiteTmp('schema-dictionary', 'cwd'));
   const originalCwd = process.cwd();
   let mockOrg: MockOrg;
 
@@ -63,7 +67,7 @@ describe('schema dictionary command Tests', () => {
 
   const mockEntityDefinition = (): void => {
     mockOrg
-      .onQuery(/FROM EntityDefinition/, [{ DurableId: 'Account' }])
+      .onQuery(/FROM EntityDefinition/, [{ QualifiedApiName: 'Account', DurableId: 'Account' }])
       .onQuery(/FROM FieldDefinition/, [{ QualifiedApiName: 'Name', Description: 'The account name' }]);
   };
 
@@ -101,6 +105,21 @@ describe('schema dictionary command Tests', () => {
     expect(await Utils.pathExists(reportPath)).to.be.false;
   });
 
+  it('creates the default options file and does no work when --options does not exist', async () => {
+    const missing = path.join(outDir, 'missing-options.json');
+    const { logs, warnings, exitCode } = await runCommand(Dictionary, ['-r', reportPath, '--options', missing], $$, mockOrg);
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`Created default options file: ${missing}. Update it and re-run the command.`);
+    expect(JSON.parse(await fs.readFile(missing, 'utf8'))).to.be.an('object');
+    expect(mockOrg.soql).to.deep.equal([]);
+    expect(mockOrg.describeCalls).to.deep.equal([]);
+    expect(mockOrg.connectionRequests).to.deep.equal([]);
+    expect(await Utils.pathExists(reportPath)).to.be.false;
+    expect(await Utils.pathExists(tmpSchemaFile())).to.be.false;
+  });
+
   it('does not use -o as the alias of --options (it belongs to target-org)', () => {
     expect(Dictionary.flags.options.char).to.equal(undefined);
   });
@@ -124,7 +143,7 @@ describe('schema dictionary command Tests', () => {
     expect(logs).to.include('Preparing Data Dictionary');
     expect(logs).to.include(`Writing Data Dictionary: ${path.resolve(reportPath)}`);
     expect(mockOrg.soql).to.deep.equal([
-      "SELECT DurableID FROM EntityDefinition WHERE QualifiedApiName='Account'",
+      "SELECT QualifiedApiName, DurableId FROM EntityDefinition WHERE QualifiedApiName IN ('Account')",
       "SELECT QualifiedApiName,Description FROM FieldDefinition where EntityDefinition.DurableID='Account' ORDER BY QualifiedApiName",
     ]);
 
@@ -141,6 +160,17 @@ describe('schema dictionary command Tests', () => {
     expect(JSON.parse((await Utils.readFile(optionsFile))!).outputDefMap).to.deep.equal([['fields', fieldDefs]]);
   });
 
+  it('returns the report path and sheet names as the result', async () => {
+    await writeOptions();
+    mockOrg.onDescribe('Account', accountDescribe);
+    mockEntityDefinition();
+
+    const { result, exitCode } = await runCommand(Dictionary, ['-r', reportPath, '--options', optionsFile], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPath: path.resolve(reportPath), sheets: ['fields'] });
+  });
+
   it('gets the object names from the org (filtering namespaces and exclusions) when the options list none', async () => {
     await writeOptions({ includeCustomObjectNames: [], excludeCustomObjectNames: ['Contact'] });
     mockOrg
@@ -152,7 +182,10 @@ describe('schema dictionary command Tests', () => {
       ])
       .onDescribe('Account', accountDescribe)
       .onDescribe('ns__Packaged__c', { name: 'ns__Packaged__c', fields: [{ name: 'Name', label: 'Packaged Name' }] })
-      .onQuery(/FROM EntityDefinition/, [{ DurableId: 'x' }])
+      .onQuery(/FROM EntityDefinition/, [
+        { QualifiedApiName: 'Account', DurableId: 'x' },
+        { QualifiedApiName: 'ns__Packaged__c', DurableId: 'y' },
+      ])
       .onQuery(/FROM FieldDefinition/, []);
 
     const { logs, warnings, exitCode } = await runCommand(
@@ -170,6 +203,40 @@ describe('schema dictionary command Tests', () => {
     expect(mockOrg.describeCalls).to.deep.equal(['Account', 'ns__Packaged__c']);
     const rows = readSheets().fields.slice(1).map((r) => `${r[0]}.${r[1]}`);
     expect(rows).to.deep.equal(['Account.Name', 'Account.Industry', 'ns__Packaged__c.Name']);
+  });
+
+  it('looks up EntityDefinitions with one query for all the types and keeps the output order', async () => {
+    const names = ['Obj1__c', 'Obj2__c', 'Obj3__c', 'Obj4__c', 'Obj5__c', 'Obj6__c', 'Obj7__c'];
+    await writeOptions({ includeCustomObjectNames: [...names].reverse() });
+    for (const n of names) {
+      mockOrg.onDescribe(n, { name: n, fields: [{ name: 'Name', label: `${n} Name` }] });
+    }
+    mockOrg
+      .onQuery(/FROM EntityDefinition/, (soql) =>
+        names.filter((n) => soql.includes(`'${n}'`)).map((n) => ({ QualifiedApiName: n, DurableId: `id-${n}` }))
+      )
+      .onQuery(/FROM FieldDefinition/, (soql) => {
+        const n = names.find((x) => soql.includes(`'id-${x}'`)) as string;
+        return [{ QualifiedApiName: 'Name', Description: `desc ${n}` }];
+      });
+
+    const { logs, warnings, exitCode } = await runCommand(
+      Dictionary,
+      ['-r', reportPath, '--options', optionsFile],
+      $$,
+      mockOrg
+    );
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    // before: 2 queries per type (14); now 1 EntityDefinition query + 1 FieldDefinition query per type (8)
+    expect(mockOrg.soql.filter((q) => q.includes('FROM EntityDefinition'))).to.have.length(1);
+    expect(mockOrg.soql.filter((q) => q.includes('FROM FieldDefinition'))).to.have.length(names.length);
+    expect(mockOrg.soql).to.have.length(names.length + 1);
+    expect(logs.filter((l) => l.startsWith('Gathering ('))).to.deep.equal(
+      names.map((n, i) => `Gathering (${i + 1}/${names.length}) ${n} schema...`)
+    );
+    expect(readSheets().fields.slice(1)).to.deep.equal(names.map((n) => [n, 'Name', `desc ${n}`, `${n} Name`]));
   });
 
   it('records an ERROR row for objects that cannot be described', async () => {

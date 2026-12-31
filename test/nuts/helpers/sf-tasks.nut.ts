@@ -1,9 +1,8 @@
 import { expect } from 'chai';
 import { Org } from '@salesforce/core';
-import { SfJobInfo, SfTasks } from '../../../src/helpers/sf-tasks.js';
+import { JobKinds, SfJobInfo, SfTasks } from '../../../src/helpers/sf-tasks.js';
 import { SfQuery } from '../../../src/helpers/sf-query.js';
-import { ApiKind, SfClient } from '../../../src/helpers/sf-client.js';
-import { RestAction } from '../../../src/helpers/utils.js';
+import SfConnection from '../../../src/helpers/sf-connection.js';
 import Setup from '../../helpers/setup.js';
 
 // Real-org ports of the sf-tasks unit tests.
@@ -32,7 +31,7 @@ describe('sf-tasks NUTs', () => {
 
   it('listMetadatas', async () => {
     const results = (await SfTasks.listMetadatas(org, new Set<string>(['CustomObject'])))!;
-    expect(results.get('CustomObject')).to.not.be.undefined;
+    expect(results.get('CustomObject')).to.exist;
   });
 
   it('describeObject (Contact)', async () => {
@@ -41,18 +40,21 @@ describe('sf-tasks NUTs', () => {
   });
 
   it('enqueueApexTests runs LeadTest and waits', async function () {
-    const testClasses = (await SfQuery.getApexTestClasses(org))!.filter((c) => c.name === 'LeadTest');
+    const records = await SfQuery.queryOrg(org, "SELECT Id, Name FROM ApexClass WHERE Name = 'LeadTest'");
+    const testClasses = records.map((r) => ({ id: r.Id as string, name: r.Name as string, parentId: '' }));
     expect(testClasses, 'LeadTest not deployed').to.have.length(1);
-    const result = (await SfTasks.enqueueApexTests(org, testClasses))!;
-    if (result.isError) {
+    let jobId: string;
+    try {
+      jobId = (await SfTasks.enqueueApexTests(org, testClasses))!;
+    } catch (err) {
       // 500: the DailyAsyncApexTests limit might have been reached
-      if (result.code === 500) {
+      if ((err as { errorCode?: string }).errorCode === 'ERROR_HTTP_500') {
         this.skip();
       }
-      result.throw();
+      throw err;
     }
-    expect(result.id).to.be.a('string');
-    for await (const recordCount of SfQuery.waitForApexTests(org, result.id!, 600)) {
+    expect(jobId).to.be.a('string');
+    for await (const recordCount of SfQuery.waitForApexTests(org, jobId, 600)) {
       if (recordCount === 0) {
         break;
       }
@@ -91,27 +93,23 @@ describe('sf-tasks NUTs', () => {
     expect(count).to.be.greaterThan(0);
   });
 
-  it('getUnsupportedMetadataTypes (public coverage report)', async () => {
-    expect(await SfTasks.getUnsupportedMetadataTypes()).to.be.an('array');
-  });
-
   it('getConnection', async () => {
     const connection = (await SfTasks.getConnection(Setup.username))!;
     expect(connection.getUsername()).to.be.a('string');
   });
 
   it('Bulk 2.0 query job completes via waitForJob', async () => {
-    const client = new SfClient(org);
-    const uri = await client.getBaseUri(ApiKind.BULK_QUERY);
-    const created = await client.doAction(RestAction.POST, uri, {
-      operation: 'query',
-      query: 'SELECT Id FROM Account',
+    const conn = org.getConnection();
+    const created = await conn.request<{ id: string }>({
+      method: 'POST',
+      url: `${SfConnection.baseUrl(conn)}/${JobKinds.BULK_QUERY}`,
+      body: JSON.stringify({ operation: 'query', query: 'SELECT Id FROM Account' }),
+      headers: { 'content-type': 'application/json' },
     });
-    expect(created.isError, JSON.stringify(created.body)).to.be.false;
 
     const jobInfo = new SfJobInfo();
-    jobInfo.id = created.body.id;
-    jobInfo.jobKind = ApiKind.BULK_QUERY;
+    jobInfo.id = created.id;
+    jobInfo.jobKind = JobKinds.BULK_QUERY;
     expect(jobInfo.id).to.be.a('string');
 
     let last!: SfJobInfo;
@@ -119,30 +117,9 @@ describe('sf-tasks NUTs', () => {
       expect(status.id).to.equal(jobInfo.id);
       last = status;
     }
-    expect(last, 'waitForJob returned nothing').to.not.be.undefined;
+    expect(last, 'waitForJob returned nothing').to.exist;
     expect(last.isDone()).to.be.true;
     expect(last.state).to.equal('Completed');
   });
 
-  it('executeAnonymousBlock succeeds', async () => {
-    const apex = `System.debug('executeAnonymousBlock Test Line 1');System.debug('executeAnonymousBlock Test Line 2');`;
-    const result = (await SfTasks.executeAnonymousBlock(org, apex))!;
-    expect(result.isError).to.be.false;
-    expect(result.body.compiled).to.be.true;
-    expect(result.body.success).to.be.true;
-  });
-
-  it('executeAnonymousBlock returns compile error', async () => {
-    const result = (await SfTasks.executeAnonymousBlock(org, 'executeAnonymousBlock Test Line 1'))!;
-    expect(result.isError).to.be.true;
-    expect(result.body.compiled).to.be.false;
-    expect(result.body.success).to.be.false;
-  });
-
-  it('getOrgLimits', async () => {
-    const result = (await SfTasks.getOrgLimits(org))!;
-    expect(result.isError).to.be.false;
-    expect(result.body.DailyApiRequests.Max).to.be.a('number');
-    expect(result.body.DailyApiRequests.Remaining).to.be.a('number');
-  });
 });

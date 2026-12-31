@@ -18,7 +18,6 @@ export default class XmlMerge {
     logFilePath?: string
   ): Promise<any> {
     let results = new MergeResult();
-    // const logFilePath = path.join(path.dirname(destinationXmlFile), 'xml-merge.log');
     try {
       // Reset log file
       if(logFilePath) {
@@ -53,7 +52,10 @@ export default class XmlMerge {
         await this.logMessage(`Packages written: ${sourceXmlFile} & ${destinationXmlFile}`, logFilePath, ux);
       }
     } catch (err) {
-      await this.logMessage(err as string, logFilePath, ux);
+      // Errors do not serialize (JSON.stringify gives '{}') so log the message/stack
+      await this.logMessage(err instanceof Error ? (err.stack ?? err.message) : String(err), logFilePath, ux);
+      // Do not swallow the failure; the command reports it
+      throw err;
     }
     return results?.destination;
   }

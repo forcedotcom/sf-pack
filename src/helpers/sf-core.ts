@@ -7,7 +7,6 @@ import XmlMerge from './xml-merge.js';
 
 export class SfCore {
   public static ASTERIX = '*';
-  public static MAIN = 'main';
   public static DEFAULT = 'default';
   public static EMAIL_TEMPLATE_XML_NAME = 'EmailTemplate';
 
@@ -165,9 +164,6 @@ export class SfCore {
       }
       return value;
     }
-    
-    // const today = new Date().toISOString();
-    // const dateParts = today.split('T');
 
     const getValue = (fld: Field): any => {
       if(!this.ignoreFieldTypes.includes(fld.type)) {
@@ -216,7 +212,6 @@ export class SfCore {
           case 'datetime':
             // toISOString "2025-02-20T14:24:00.000Z"
             // Salesforce  "2025-02-20T14:24:00"
-            // return `${dateParts[0]} ${dateParts[1].substring(0,8)}`;
             return new Date().toISOString().substring(0,19);
           case 'time':
             // toISOString "2025-02-20T14:24:00.000Z"
@@ -271,7 +266,6 @@ export class SfCore {
             
             return `${String(getNum(latFld))};${String(getNum(longFld))}`;
           default:
-            // return `Unknown: ${fld.name} (${fld.type})`;
         }  
       }
     };

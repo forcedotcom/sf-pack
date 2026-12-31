@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "deltaFilePath": "",
+  "source": "",
+  "destination": "",
+  "deleteReportFile": "",
+  "forceFile": "",
+  "ignoreFile": "",
+  "isDryRun": false,
+  "fullCopyDirNames": [
+    "aura",
+    "lwc",
+    "experiences",
+    "staticresources",
+    "territory2Models",
+    "waveTemplates",
+    "aiAgentDefinitionVersions",
+    "genAiFunctions"
+  ],
+  "logAllMessagesToConsole": false
+}

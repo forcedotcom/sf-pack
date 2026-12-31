@@ -2,26 +2,27 @@ import { expect } from 'chai';
 import { Field } from '@jsforce/jsforce-node';
 import { SfCore } from '../../src/helpers/sf-core.js';
 import Utils from '../../src/helpers/utils.js';
+import Constants from '../../src/helpers/constants.js';
 import Setup from './setup.js';
 
 describe('Sf Core Tests', () => {
   describe('getPackageBase Tests', () => {
     it('Is Not Null', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage).is.not.null;
+      expect(testPackage).to.have.property('Package');
     });
     it('Has Package', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage.Package);
+      expect(testPackage.Package.$.xmlns).to.equal(Constants.DEFAULT_XML_NAMESPACE);
     });
     it('Has Package.types', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage.Package.types);
+      expect(testPackage.Package.types).to.be.an('array');
       expect(testPackage.Package.types.length).equals(0);
     });
     it('Has Package.version', async () => {
       const testPackage = await SfCore.getPackageBase();
-      expect(testPackage.Package.version);
+      expect(testPackage.Package.version).to.be.a('string');
       expect(testPackage.Package.version.length).greaterThan(0);
     });
   });
@@ -34,27 +35,27 @@ describe('Sf Core Tests', () => {
       packMap.set('t2', ['t2m1', 't2m2', 't2m3', 't2m4']);
     });
     it('Is Not Null', () => {
-      expect(SfCore.createPackage(packMap)).is.not.null;
+      expect(SfCore.createPackage(packMap)).to.be.instanceOf(Promise);
     });
     it('Has Package', async () => {
       const testPackage = await SfCore.createPackage(packMap);
-      expect(testPackage.Package);
+      expect(testPackage.Package.types.map((t: { name: string[] }) => t.name[0])).to.deep.equal(['t1', 't2']);
     });
     it('Has Package.types', async () => {
       const pack = await SfCore.createPackage(packMap);
-      expect(pack.Package.types);
+      expect(pack.Package.types).to.be.an('array');
       expect(pack.Package.types.length).equals(2);
     });
     it('Has Package.type.members', async () => {
       const pack = await SfCore.createPackage(packMap);
-      expect(pack.Package.types);
+      expect(pack.Package.types).to.be.an('array');
       for (const type of pack.Package.types) {
         expect(type.members.length).equals(4);
       }
     });
     it('Has Package.version', async () => {
       const pack = await SfCore.createPackage(packMap);
-      expect(pack.Package.version);
+      expect(pack.Package.version).to.be.a('string');
       expect(pack.Package.version.length).greaterThan(0);
     });
   });
@@ -80,9 +81,7 @@ describe('Sf Core Tests', () => {
       });
       const minPackage = SfCore.minifyPackage(packageObj);
 
-      expect(minPackage).is.not.null;
-      expect(minPackage.Package).is.not.null;
-      expect(minPackage.Package.types).is.not.null;
+      expect(minPackage.Package.types).to.be.an('array');
       expect(minPackage.Package.types.length).equals(1);
       expect(minPackage.Package.types[0].name[0]).equals('CustomObject');
       expect(minPackage.Package.types[0].members.length).equals(1);
@@ -91,20 +90,29 @@ describe('Sf Core Tests', () => {
 
   describe('writePackageFile Tests', () => {
     let packMap: Map<string, string[]>;
-    const packageFilePath = './test/writePackageFileText.xml';
+    const packageFilePath = Setup.suiteTmp('sf-core', 'writePackageFile.xml');
     before(() => {
       packMap = new Map<string, string[]>();
       packMap.set('t1', ['t1m1', 't1m2', 't1m3', 't1m4']);
       packMap.set('t2', ['t2m1', 't2m2', 't2m3', 't2m4']);
     });
+    before(async () => {
+      await Setup.makeSuiteTmp('sf-core');
+    });
     after(async () => {
-      await Utils.deleteFile(packageFilePath);
+      await Setup.removeSuiteTmp('sf-core');
     });
     it('Writes Package', async () => {
-      expect(await SfCore.writePackageFile(packMap, packageFilePath, false)).is.not.null;
+      await SfCore.writePackageFile(packMap, packageFilePath, false);
+      const written = await Utils.readFile(packageFilePath);
+      expect(written).to.contain('<members>t1m1</members>').and.to.contain('<name>t2</name>');
     });
     it('Writes & Appends Package', async () => {
-      expect(await SfCore.writePackageFile(packMap, packageFilePath, true)).is.not.null;
+      await SfCore.writePackageFile(packMap, packageFilePath, false);
+      await SfCore.writePackageFile(packMap, packageFilePath, true);
+      const written = await Utils.readFile(packageFilePath);
+      expect(written).to.contain('<members>t2m4</members>');
+      expect(written!.match(/<name>t1<\/name>/g)).to.have.length(1);
     });
   });
 
@@ -128,14 +136,14 @@ describe('Sf Core Tests', () => {
       let field = createField(typeName);
       let value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal(field.type, `failed to create: ${typeName}`);
       expect(value.length).to.be.lessThanOrEqual(field.length);
 
       typeName = 'anytype';
       field = createField(typeName);
       value = SfCore.generateValue(field);
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value.length).to.be.lessThanOrEqual(field.length);
 
@@ -143,7 +151,7 @@ describe('Sf Core Tests', () => {
       field = createField(typeName);
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value.length).to.be.lessThanOrEqual(field.length);
 
@@ -151,7 +159,7 @@ describe('Sf Core Tests', () => {
       field = createField(typeName);
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value.length).to.be.lessThanOrEqual(field.length);
 
@@ -159,7 +167,7 @@ describe('Sf Core Tests', () => {
       field = createField(typeName);
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value.length).to.be.lessThanOrEqual(field.length);
       // textarea1 should have multiple lines
@@ -174,7 +182,7 @@ describe('Sf Core Tests', () => {
       field.precision = 8;
       let value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}`);
       let strValue = value +'';
       expect(strValue.replace('.','').length).to.equal(field.precision, `failed to create: ${typeName} with correct precision => ${value}`);
@@ -184,7 +192,7 @@ describe('Sf Core Tests', () => {
       field.precision = 8;
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}`);
 
       strValue = value +'';
@@ -195,7 +203,7 @@ describe('Sf Core Tests', () => {
       field.precision = 10;
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}`);
 
       strValue = value +'';
@@ -206,7 +214,7 @@ describe('Sf Core Tests', () => {
       field.precision = 10;
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}`);
 
       strValue = value +'';
@@ -217,7 +225,7 @@ describe('Sf Core Tests', () => {
       field.precision = 5;
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}`);
 
       strValue = value +'';
@@ -229,7 +237,7 @@ describe('Sf Core Tests', () => {
       field.scale = 2;
       value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}`);
 
       strValue = value +'';
@@ -242,7 +250,7 @@ describe('Sf Core Tests', () => {
       field.scale = 2;
       const value = SfCore.generateValue(field);
       
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('number', `failed to create: ${typeName}-ish`);
       const numString = '' + value;
       const parts = numString.split('.');
@@ -265,7 +273,7 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
       expect(value).to.contain('123', `failed to create: ${typeName}`);
     });
@@ -275,7 +283,7 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('boolean', `failed to create: ${typeName}`);
     });
 
@@ -284,25 +292,27 @@ describe('Sf Core Tests', () => {
       let field = createField(typeName);
       let value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
-      expect( new Date(value as string), `Date cannot be created from: ${value} (${typeName})`);
+      expect(value).to.match(/^\d{4}-\d{2}-\d{2}$/, `Invalid ${typeName} value: ${value}`);
+      expect(Number.isNaN(Date.parse(value as string)), `Date cannot be created from: ${value} (${typeName})`).to.be.false;
 
       typeName = 'datetime';
       field = createField(typeName);
       value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
-      expect( new Date(value as string), `Date cannot be created from: ${value} (${typeName})`);
+      expect(value).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/, `Invalid ${typeName} value: ${value}`);
+      expect(Number.isNaN(Date.parse(value as string)), `Date cannot be created from: ${value} (${typeName})`).to.be.false;
 
       typeName = 'time';
       field = createField(typeName);
       value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
-      expect( new Date(value as string), `Date cannot be created from: ${value} (${typeName})`);
+      expect(value).to.match(/^\d{2}:\d{2}:\d{2}$/, `Invalid ${typeName} value: ${value}`);
     });
 
     it('Can Create email', () => {
@@ -310,9 +320,9 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
-      expect(value.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/), `Invalid ${typeName} value: ${value}`);
+      expect(value).to.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, `Invalid ${typeName} value: ${value}`);
     });
 
     it('Can Create phone', () => {
@@ -320,7 +330,7 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value).to.contain('555', `${typeName} value (${value}) missing '555'`);
       expect(value).to.contain('-', `${typeName} value (${value}) missing '-'`);
@@ -362,7 +372,7 @@ describe('Sf Core Tests', () => {
       field.picklistValues = picklistObjects;
       let value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
       let values = value.split(';');
       expect(values.length).to.equal(1);
@@ -373,8 +383,7 @@ describe('Sf Core Tests', () => {
       field.picklistValues = picklistObjects;
       value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
-      expect(value).is.not.null;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName} type`);
       values = value.split(';');
       expect(values.length).to.be.greaterThan(1);
@@ -388,9 +397,9 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
-      expect(URL.canParse(value as string), `Invalid ${typeName} value: ${value}`);
+      expect(URL.canParse(value as string), `Invalid ${typeName} value: ${value}`).to.be.true;
     });
 
     it('Can Create id', () => {
@@ -398,7 +407,7 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value.length).equals(18);
     });
@@ -408,7 +417,7 @@ describe('Sf Core Tests', () => {
       const field = createField(typeName);
       const value = SfCore.generateValue(field);
 
-      expect(value).is.not.undefined;
+      expect(value).to.exist;
       expect(typeof value).to.equal('string', `failed to create: ${typeName}`);
       expect(value).to.contain(';');
     });
@@ -419,8 +428,7 @@ describe('Sf Core Tests', () => {
         const field = fieldJSON as Field;
         const value = SfCore.generateValue(field);
 
-        expect(value, `failed to create: ${field.type}`).is.not.undefined;
-        expect(value, `failed to create: ${field.type}`).is.not.null;
+        expect(value, `failed to create: ${field.type}`).to.exist;
       }
     });
   });

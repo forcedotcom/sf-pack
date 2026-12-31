@@ -6,6 +6,8 @@ SF CLI Extensions from Salesforce Customer Success Group (CSG)
 [![Downloads/week](https://img.shields.io/npm/dw/@salesforce/sf-pack)](https://www.npmjs.com/package/@salesforce/sf-pack)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
+**Upgrading?** See [CHANGES.md](./CHANGES.md) for the command-by-command changes, including the ones that can break scripts.
+
 
 <!-- toc -->
 * [sf-pack](#sf-pack)
@@ -18,10 +20,10 @@ SF CLI Extensions from Salesforce Customer Success Group (CSG)
 
 We recommend using the Visual Studio Code (VS Code) IDE for your plugin development. Included in the `.vscode` directory of this plugin is a `launch.json` config file, which allows you to attach a debugger to the node process when running your commands.
 
-To debug the `sf package build ` command:
+To debug the `sf source profile` command:
 
 ```sh-session
-$ NODE_OPTIONS=--inspect-brk bin/run.cmd package build -u ORG_ALIAS
+$ NODE_OPTIONS=--inspect-brk bin/run.cmd source profile -u ORG_ALIAS
 ```
 
 Some common debug commands:
@@ -107,7 +109,6 @@ NOTE: [Installing unsigned plugins automatically](https://developer.salesforce.c
 * [`sf api file post`](#sf-api-file-post)
 * [`sf api get`](#sf-api-get)
 * [`sf api query`](#sf-api-query)
-* [`sf package build`](#sf-package-build)
 * [`sf package merge`](#sf-package-merge)
 * [`sf package permissions`](#sf-package-permissions)
 * [`sf schema dictionary`](#sf-schema-dictionary)
@@ -150,7 +151,7 @@ EXAMPLES
       Creates a report UserAccess-myOrgAlias.xlsx on User access to the specified Apps based on PermissionSets and Profiles.
 ```
 
-_See code: [src/commands/admin/user/access.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/admin/user/access.ts)_
+_See code: [src/commands/admin/user/access.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/admin/user/access.ts)_
 
 ## `sf admin user unmask`
 
@@ -158,13 +159,15 @@ Removes the .invalid extension from a User's email address. This extension is au
 
 ```
 USAGE
-  $ sf admin user unmask -o <value> [--json] [--flags-dir <value>] [-l <value>] [-f <value>]
+  $ sf admin user unmask -o <value> [--json] [--flags-dir <value>] [-l <value>] [--options <value>]
 
 FLAGS
-  -f, --userFile=<value>    A file which contains a list of usernames for the User objects to update.
   -l, --userList=<value>    A comma delimited list of usernames for the User objects to update.
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
+      --options=<value>     A file containing the unmask options (the user query and the usernames to update for each
+                            sandbox). Replaces -f/--userFile, which still work but are deprecated. If the file doesn't
+                            exist, a default file is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -179,11 +182,11 @@ EXAMPLES
   $ sf admin user unmask -u myOrgAlias -l 'user1@sf.com, user2@sf.com, user3@sf.com'
       Removes the .invalid extension from the email address associated to the list of specified users in the specified Org.
 
-  $ sf admin user unmask -u myOrgAlias -f qa-users.txt
-      Removes the .invalid extension from the email address associated to the list of users in the specified file in the specified Org.
+  $ sf admin user unmask -u myOrgAlias --options qa-users.json
+      Removes the .invalid extension from the email address associated to the list of users in the specified options file in the specified Org.
 ```
 
-_See code: [src/commands/admin/user/unmask.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/admin/user/unmask.ts)_
+_See code: [src/commands/admin/user/unmask.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/admin/user/unmask.ts)_
 
 ## `sf admin workspace delete`
 
@@ -214,7 +217,7 @@ EXAMPLES
       Deletes the Developer Console IDEWorkspace objects for the specified list of users (-l).
 ```
 
-_See code: [src/commands/admin/workspace/delete.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/admin/workspace/delete.ts)_
+_See code: [src/commands/admin/workspace/delete.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/admin/workspace/delete.ts)_
 
 ## `sf apex coverage clear`
 
@@ -244,7 +247,7 @@ EXAMPLES
       Deletes the existing instances of ApexCodeCoverageAggregate from the specific Org.
 ```
 
-_See code: [src/commands/apex/coverage/clear.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/apex/coverage/clear.ts)_
+_See code: [src/commands/apex/coverage/clear.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/coverage/clear.ts)_
 
 ## `sf apex coverage execute`
 
@@ -281,7 +284,7 @@ EXAMPLES
       Enqueues Apex Tests to be run in myOrgAlias with Code Coverage metrics and returns immediately.
 ```
 
-_See code: [src/commands/apex/coverage/execute.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/apex/coverage/execute.ts)_
+_See code: [src/commands/apex/coverage/execute.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/coverage/execute.ts)_
 
 ## `sf apex coverage report`
 
@@ -295,8 +298,10 @@ FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
   -r, --report=<value>      The optional path for the generated report.
-  -w, --wait=<value>        The optional wait time (minutes) for test execution to complete. A value of -1 means
-                            infinite wait. A value of 0 means no wait. The default is -1
+  -w, --wait=<value>        The optional wait time (minutes) for running tests to complete before the report is
+                            generated. A positive value is the total minutes allowed. A value of 0 fails immediately if
+                            tests are running, otherwise generates the report without waiting. Omitted or -1 (the
+                            default is -1) waits without a time limit.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -311,7 +316,7 @@ EXAMPLES
       Pulls the Code Coverage metrics from myOrgAlias and generates a CodeCoverageReport-myOrgAlias.xlsx report.
 ```
 
-_See code: [src/commands/apex/coverage/report.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/apex/coverage/report.ts)_
+_See code: [src/commands/apex/coverage/report.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/coverage/report.ts)_
 
 ## `sf apex scaffold`
 
@@ -326,8 +331,8 @@ FLAGS
                             configuration variable is already set.
   -s, --sobjects=<value>    (required) A comma separated list of SObject types generate Apex Test classes for. This list
                             overrides any SObjects list in the options file.
-      --options=<value>     A file containing the Apex Test scaffold options. Specifying this option will create the
-                            file if it doesn't exist already.
+      --options=<value>     A file containing the Apex Test scaffold options. If the file doesn't exist, a default file
+                            is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -345,7 +350,7 @@ EXAMPLES
       Generates Apex test classes (and cls-meta files) for specified CustomObjects. The specified options file is used.
 ```
 
-_See code: [src/commands/apex/scaffold.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/apex/scaffold.ts)_
+_See code: [src/commands/apex/scaffold.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/apex/scaffold.ts)_
 
 ## `sf api eventlog`
 
@@ -358,8 +363,8 @@ USAGE
 FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
-      --options=<value>     A file containing the package build options. Specifying this option will create the file if
-                            it doesn't exist already.
+      --options=<value>     A file containing the EventLog options. If the file doesn't exist, a default file is created
+                            and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -376,7 +381,7 @@ EXAMPLES
       Retrieves the EventLog files from the default Org for the option specified in the options/eventlog-options.json file.
 ```
 
-_See code: [src/commands/api/eventlog.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/api/eventlog.ts)_
+_See code: [src/commands/api/eventlog.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/eventlog.ts)_
 
 ## `sf api file get`
 
@@ -419,7 +424,7 @@ EXAMPLES
   NOTE: the attachments.csv file must have an Id column
 ```
 
-_See code: [src/commands/api/file/get.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/api/file/get.ts)_
+_See code: [src/commands/api/file/get.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/file/get.ts)_
 
 ## `sf api file post`
 
@@ -463,7 +468,7 @@ EXAMPLES
       Uploads the Attachment records defined in Attachment.csv.
 ```
 
-_See code: [src/commands/api/file/post.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/api/file/post.ts)_
+_See code: [src/commands/api/file/post.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/file/post.ts)_
 
 ## `sf api get`
 
@@ -507,7 +512,7 @@ EXAMPLES
   NOTE: Not all metadata types support field data access.
 ```
 
-_See code: [src/commands/api/get.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/api/get.ts)_
+_See code: [src/commands/api/get.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/get.ts)_
 
 ## `sf api query`
 
@@ -535,33 +540,7 @@ EXAMPLES
       Performs the specified SOQL query against the query API endpoint and writes the JSON result to the console.
 ```
 
-_See code: [src/commands/api/query.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/api/query.ts)_
-
-## `sf package build`
-
-This command is OBE. Use the 'sf project generate manifest' command instead
-
-```
-USAGE
-  $ sf package build -o <value> [--json] [--flags-dir <value>]
-
-FLAGS
-  -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
-                            configuration variable is already set.
-
-GLOBAL FLAGS
-  --flags-dir=<value>  Import flag values from a directory.
-  --json               Format output as json.
-
-DESCRIPTION
-
-  This command is OBE. Use the 'sf project generate manifest' command instead
-
-EXAMPLES
-  This command is OBE. Use the 'sf project generate manifest' command instead
-```
-
-_See code: [src/commands/package/build.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/package/build.ts)_
+_See code: [src/commands/api/query.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/api/query.ts)_
 
 ## `sf package merge`
 
@@ -596,7 +575,7 @@ EXAMPLES
       Compares package-a.xml to package-b.xml and removes common elements from BOTH packages - leaving only the differences.
 ```
 
-_See code: [src/commands/package/merge.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/package/merge.ts)_
+_See code: [src/commands/package/merge.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/package/merge.ts)_
 
 ## `sf package permissions`
 
@@ -608,8 +587,8 @@ USAGE
 
 FLAGS
   -m, --metadata=<value>    A comma separated list of the metadata types to include. This overrides the default list:
-                            PermissionSet, Profile, ApexClass, PageAccesses, CustomApplication, CustomObject,
-                            CustomField, CustomTab, RecordType, Layout.
+                            PermissionSet, Profile, ApexClass, ApexPage, CustomApplication, CustomObject, CustomField,
+                            CustomTab, RecordType, Layout.
   -n, --namespaces=<value>  A comma separated list of namespaces to include when retrieving metadata. By default
                             namespaces are excluded.
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
@@ -628,14 +607,14 @@ DESCRIPTION
 EXAMPLES
   $ sf package permissions -u myOrgAlias
       Creates a package file (package-permissions.xml) which contains
-      Profile & PermissionSet metadata related to PermissionSet, Profile, ApexClass, PageAccesses, CustomApplication, CustomObject, CustomField, CustomTab, RecordType, Layout permissions.
+      Profile & PermissionSet metadata related to PermissionSet, Profile, ApexClass, ApexPage, CustomApplication, CustomObject, CustomField, CustomTab, RecordType, Layout permissions.
 
   $ sf package permissions -u myOrgAlias -m CustomObject,CustomApplication
       Creates a package file (package-permissions.xml) which contains
       Profile & PermissionSet metadata related to CustomObject & CustomApplication permissions.
 ```
 
-_See code: [src/commands/package/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/package/permissions.ts)_
+_See code: [src/commands/package/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/package/permissions.ts)_
 
 ## `sf schema dictionary`
 
@@ -654,8 +633,8 @@ FLAGS
   -r, --report=<value>      The path for the data dictionary report XLSX file. This overrides the default:
                             DataDictionary-{ORG}.xlsx.
   -t, --tmpFile=<value>     OPTIONAL: The path of a pregenerated dictionary tmp file.
-      --options=<value>     OPTIONAL: A file containing the Data Dictionary options. Specifying this option will create
-                            the file if it doesn't exist already.
+      --options=<value>     OPTIONAL: A file containing the Data Dictionary options. If the file doesn't exist, a
+                            default file is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -670,7 +649,7 @@ EXAMPLES
       Generates a DataDictionary-myOrgAlias.xlsx file from an Org's configured Object & Field metadata.
 ```
 
-_See code: [src/commands/schema/dictionary.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/schema/dictionary.ts)_
+_See code: [src/commands/schema/dictionary.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/dictionary.ts)_
 
 ## `sf schema profile retrieve`
 
@@ -699,7 +678,7 @@ EXAMPLES
       Retrieves 5 profiles at a time. Default Path - force-app/main/default/profile
 ```
 
-_See code: [src/commands/schema/profile/retrieve.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/schema/profile/retrieve.ts)_
+_See code: [src/commands/schema/profile/retrieve.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/profile/retrieve.ts)_
 
 ## `sf schema template`
 
@@ -716,8 +695,8 @@ FLAGS
                             configuration variable is already set.
   -r, --report=<value>      The path for the data template csv file(s). This overrides the default:
                             DataTemplate-{ORG}.csv.
-      --options=<value>     OPTIONAL: A file containing the Data Template options. Specifying this option will create
-                            the file if it doesn't exist already.
+      --options=<value>     OPTIONAL: A file containing the Data Template options. If the file doesn't exist, a default
+                            file is created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -732,7 +711,7 @@ EXAMPLES
       Generates one or more DataTemplate-myOrgAlias.csv CSV import files for an Org's configured metadata.
 ```
 
-_See code: [src/commands/schema/template.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/schema/template.ts)_
+_See code: [src/commands/schema/template.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/template.ts)_
 
 ## `sf schema usage`
 
@@ -764,7 +743,7 @@ EXAMPLES
       Generates a CustomFieldUsage-myOrgAlias.xlsx report detailing the CustomField usage for the specified objects.
 ```
 
-_See code: [src/commands/schema/usage.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/schema/usage.ts)_
+_See code: [src/commands/schema/usage.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/schema/usage.ts)_
 
 ## `sf source delta git`
 
@@ -779,15 +758,18 @@ FLAGS
   -a, --copyfulldir=<value>   Specifies a comma delimited list of directories where all files should be copied if one of
                               the files changed. The default list is: aura,lwc,experiences,staticresources,territory2Mod
                               els,waveTemplates,aiAgentDefinitionVersions,genAiFunctions
-  -c, --check                 Does a dry-run of a deployment. Inspect the log file for results. NOTE: This option is
-                              ignored if no (d)estination option is provided.
-  -d, --destination=<value>   The destination folder for the deltas.
-  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Will
-                              override md5/git AND ignore file contents.
-  -g, --git=<value>           The output of a git-diff command (https://git-scm.com/docs/git-diff)
+  -c, --check                 Does a dry-run: nothing is copied or deleted (including the hash file and the delete
+                              report).
+  -d, --destination=<value>   The destination folder for the deltas. Required, as a flag or in the -o options file.
+  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Forced
+                              files are added as new (A) deltas for both md5 and git. The ignore file wins over the
+                              force file.
+  -g, --git=<value>           The output of a git-diff command (https://git-scm.com/docs/git-diff). Required, as a flag
+                              or in the -o options file.
   -i, --ignore=<value>        Path to a file containing folders & files to ignore. Will override md5/git file contents.
-  -o, --options=<value>       A file containing the delta command options. Specifying this option will create the file
-                              if it doesn't exist already.
+  -o, --options=<value>       A file containing the delta command options. If the file doesn't exist, a default file is
+                              created and the command exits without running. When specified, the values in the file are
+                              used and the other option flags are ignored (except -c/--check).
   -r, --deletereport=<value>  Path to a file to write deleted files.
   -s, --source=<value>        The source folder to start the delta scan from.
 
@@ -806,7 +788,7 @@ EXAMPLES
       -(s)ource 'force-app' and copies them to -(d)estination 'deploy'
 ```
 
-_See code: [src/commands/source/delta/git.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/source/delta/git.ts)_
+_See code: [src/commands/source/delta/git.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/delta/git.ts)_
 
 ## `sf source delta md5`
 
@@ -821,15 +803,18 @@ FLAGS
   -a, --copyfulldir=<value>   Specifies a comma delimited list of directories where all files should be copied if one of
                               the files changed. The default list is: aura,lwc,experiences,staticresources,territory2Mod
                               els,waveTemplates,aiAgentDefinitionVersions,genAiFunctions
-  -c, --check                 Does a dry-run of a deployment. Inspect the log file for results. NOTE: This option is
-                              ignored if no (d)estination option is provided.
-  -d, --destination=<value>   The destination folder for the deltas.
-  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Will
-                              override md5/git AND ignore file contents.
+  -c, --check                 Does a dry-run: nothing is copied or deleted (including the hash file and the delete
+                              report).
+  -d, --destination=<value>   The destination folder for the deltas. Required, as a flag or in the -o options file.
+  -f, --force=<value>         Path to a file containing folders & files to include in the delta destination. Forced
+                              files are added as new (A) deltas for both md5 and git. The ignore file wins over the
+                              force file.
   -i, --ignore=<value>        Path to a file containing folders & files to ignore. Will override md5/git file contents.
-  -m, --md5=<value>           The MD5 hash list file to use
-  -o, --options=<value>       A file containing the delta command options. Specifying this option will create the file
-                              if it doesn't exist already.
+  -m, --md5=<value>           The MD5 hash list file to use. It is created if missing and rewritten when anything
+                              changed, except on a check (-c) run. Required, as a flag or in the -o options file.
+  -o, --options=<value>       A file containing the delta command options. If the file doesn't exist, a default file is
+                              created and the command exits without running. When specified, the values in the file are
+                              used and the other option flags are ignored (except -c/--check).
   -r, --deletereport=<value>  Path to a file to write deleted files.
   -s, --source=<value>        The source folder to start the delta scan from.
 
@@ -847,7 +832,7 @@ EXAMPLES
       -(s)ource 'force-app' and copies them to -(d)estination 'deploy'
 ```
 
-_See code: [src/commands/source/delta/md5.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/source/delta/md5.ts)_
+_See code: [src/commands/source/delta/md5.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/delta/md5.ts)_
 
 ## `sf source permissions`
 
@@ -884,7 +869,7 @@ EXAMPLES
       Reads security information from source-formatted configuration files (**/objects/*/*.object-meta.xml, **/objects/*/fields/*.field-meta.xml, **/permissionsets/*.permissionset-meta.xml, **/profiles/*.profile-meta.xml) located in default project source location and writes the 'PermissionsReport.xlsx' report file.
 ```
 
-_See code: [src/commands/source/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/source/permissions.ts)_
+_See code: [src/commands/source/permissions.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/permissions.ts)_
 
 ## `sf source profile`
 
@@ -917,12 +902,9 @@ DESCRIPTION
 EXAMPLES
   $ sf source profile -u myOrgAlias
       Compares the profile metadata files in **/profiles/*.profile-meta.xml,**/permissionsets/*.permissionset-meta.xml to the specified Org to determine deployment compatibility.
-
-  $ sf source profile -m true -u myOrgAlias
-      Compares the profile metadata files in **/profiles/*.profile-meta.xml,**/permissionsets/*.permissionset-meta.xml to the specified Org to and updates the metadata files to ensure deployment compatibility.
 ```
 
-_See code: [src/commands/source/profile.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/source/profile.ts)_
+_See code: [src/commands/source/profile.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/profile.ts)_
 
 ## `sf source xpath`
 
@@ -935,8 +917,8 @@ USAGE
 FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
-      --options=<value>     A file containing the XPathOptions json. Specifying this option will create the file if it
-                            doesn't exist already.
+      --options=<value>     A file containing the XPathOptions json. If the file doesn't exist, a default file is
+                            created and the command exits without running.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
@@ -951,5 +933,5 @@ EXAMPLES
       Validates the project source from the x-path rules specified in 'xpath-options.json'
 ```
 
-_See code: [src/commands/source/xpath.ts](https://github.com/forcedotcom/sf-pack/blob/v2.0.8/src/commands/source/xpath.ts)_
+_See code: [src/commands/source/xpath.ts](https://github.com/forcedotcom/sf-pack/blob/v3.0.0/src/commands/source/xpath.ts)_
 <!-- commandsstop -->

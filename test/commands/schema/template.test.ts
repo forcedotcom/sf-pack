@@ -27,8 +27,12 @@ const accountDescribe = {
 };
 
 describe('schema template command Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('schema-template');
+  });
+
   const $$ = new MockTestContext();
-  const outDir = Setup.getTmpPath('schema-template');
+  const outDir = Setup.suiteTmp('schema-template');
   const reportPath = path.join(outDir, 'tpl.csv');
   let mockOrg: MockOrg;
 
@@ -71,6 +75,15 @@ describe('schema template command Tests', () => {
     // alphabetical by api name: Contact_Email__c, Name, Rating
     expect(header).to.equal('"Contact Email","Account Name","Account Rating"');
     expect(values).to.equal('"Contact_Email__c@ContactEmail.email.org","Name","Hot"');
+  });
+
+  it('returns the CSV paths written as the result', async () => {
+    mockOrg.onDescribe('Account', accountDescribe);
+
+    const { result, exitCode } = await runCommand(Template, ['-m', 'Account', '-r', reportPath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(result).to.deep.equal({ reportPaths: [path.resolve(path.join(outDir, 'tpl.Account.csv'))] });
   });
 
   it('logs a FAILED message for an object that cannot be described and still writes the others', async () => {
@@ -137,6 +150,28 @@ describe('schema template command Tests', () => {
 
     const saved = JSON.parse((await Utils.readFile(optionsFile))!);
     expect(saved.excludeRules).to.deep.equal([['type', 'picklist']]);
+  });
+
+  it('logs the created-defaults message and does no work when --options does not exist', async () => {
+    const missing = path.join(outDir, 'missing-template-options.json');
+    mockOrg.onDescribe('Account', accountDescribe);
+
+    const { logs, warnings, exitCode } = await runCommand(
+      Template,
+      ['-m', 'Account', '-r', reportPath, '--options', missing],
+      $$,
+      mockOrg
+    );
+
+    expect(warnings).to.deep.equal([]);
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`Created default options file: ${missing}. Update it and re-run the command.`);
+    expect(JSON.parse((await Utils.readFile(missing))!)).to.be.an('object');
+    expect(mockOrg.describeCalls).to.deep.equal([]);
+    expect(mockOrg.soql).to.deep.equal([]);
+    expect(mockOrg.connectionRequests).to.deep.equal([]);
+    expect(await Utils.pathExists(path.join(outDir, 'tpl.Account.csv'))).to.be.false;
+    expect(await Utils.pathExists(reportPath)).to.be.false;
   });
 
   it('creates the default options file when -o does not exist', async () => {

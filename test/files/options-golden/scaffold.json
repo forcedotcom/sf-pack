@@ -1,0 +1,9 @@
+{
+  "metaDataTypes": [],
+  "excludeRules": [
+    [
+      "createable",
+      false
+    ]
+  ]
+}

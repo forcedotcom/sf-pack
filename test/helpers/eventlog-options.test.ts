@@ -5,8 +5,12 @@ import { EventLogOptions } from '../../src/helpers/eventlog-options.js';
 import { OptionsFactory } from '../../src/helpers/options-factory.js';
 import Setup from './setup.js';
 
-describe('EventLogOptions Tests', () => {
-  const dir = path.join(Setup.tmpPath, 'eventlog-options-test');
+describe('EventLogOptions Tests', () => {
+  after(async () => {
+    await Setup.removeSuiteTmp('eventlog-options');
+  });
+
+  const dir = Setup.suiteTmp('eventlog-options');
   const optionsPath = path.join(dir, 'options.json');
 
   beforeEach(async () => {

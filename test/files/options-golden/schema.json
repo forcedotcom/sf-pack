@@ -1,0 +1,71 @@
+{
+  "excludeCustomObjectNames": [],
+  "includeCustomObjectNames": [],
+  "excludeFieldIfTrueFilter": "",
+  "includeValidationRules": false,
+  "outputDefMap": [
+    [
+      "fields",
+      [
+        "SObjectName|schema.name",
+        "Name|ctx.name",
+        "Description|EntityDefinition.Description",
+        "Label|ctx.label",
+        "Datatype|ctx.type",
+        "Length|ctx.length",
+        "Precision|ctx.precision",
+        "Scale|ctx.scale",
+        "Digits|ctx.digits",
+        "IsCustom|ctx.custom",
+        "IsDeprecatedHidden|ctx.deprecatedAndHidden",
+        "IsAutonumber|ctx.autoNumber",
+        "DefaultValue|ctx.defaultValue",
+        "IsFormula|ctx.calculated",
+        "Formula|ctx.calculatedFormula",
+        "IsRequired|!ctx.nillable",
+        "IsExternalId|ctx.externalId",
+        "IsUnique|ctx.unique",
+        "IsCaseSensitive|ctx.caseSensitive",
+        "IsPicklist|ctx.picklistValues.length>0",
+        "IsPicklistDependent|ctx.dependentPicklist",
+        "PicklistValues|getPicklistValues(ctx).join(',')",
+        "PicklistValueDefault|getPicklistDefaultValue(ctx)",
+        "IsLookup|ctx.referenceTo.length>0",
+        "LookupTo|ctx.referenceTo.join(',')",
+        "IsCreateable|ctx.createable",
+        "IsUpdateable|ctx.updateable",
+        "IsEncrypted|ctx.encrypted",
+        "HelpText|ctx.inlineHelpText"
+      ]
+    ],
+    [
+      "childRelationships",
+      [
+        "ParentObjectName|schema.name",
+        "ChildRelationShipName|ctx.relationshipName",
+        "ChildObjectName|ctx.childSObject",
+        "LookUpFieldOnChildObject|ctx.field"
+      ]
+    ],
+    [
+      "recordTypeInfos",
+      [
+        "SObjectName|schema.name",
+        "RecordTypeName|ctx.name",
+        "RecordTypeLabel|ctx.developerName",
+        "IsMaster|ctx.master"
+      ]
+    ],
+    [
+      "validationRules",
+      [
+        "DeveloperName|name",
+        "Active|active",
+        "Description|description",
+        "ErrorDisplayField|errorDisplayField",
+        "ErrorMessage|errorMessage",
+        "ErrorConditionFormula|errorConditionFormula"
+      ]
+    ]
+  ]
+}
