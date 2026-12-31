@@ -2,9 +2,26 @@
   "test": {
     "testsPath": "test/**/*.test.ts"
   },
+  "scripts": {
+    "test:compile": "wireit"
+  },
+  "exclude-scripts": ["test:deprecation-policy", "test:json-schema"],
   "wireit": {
     "test": {
       "dependencies": ["test:compile", "test:only", "lint"]
+    },
+    "test:only": {
+      "command": "c8 mocha \"test/**/*.test.ts\"",
+      "env": {
+        "FORCE_COLOR": "2"
+      },
+      "files": ["test/**/*.ts", "src/**/*.ts", "**/tsconfig.json", ".mocha*", "!**/*.nut.ts", ".c8rc.json"],
+      "output": []
+    },
+    "format": {
+      "command": "prettier --write \"+(src|test)/**/*.+(ts|js|json)\"",
+      "files": ["src/**/*.ts", "test/**/*.ts", ".prettier*"],
+      "output": []
     }
   }
 }
