@@ -17,12 +17,15 @@ To see which version you have, run `sf plugins`.
 | `-o` is no longer short for `--options` / `--output`. It now means `--target-org`, so `-o file.json` fails with an org error. Use the long flag. | apex scaffold, api eventlog, schema dictionary, schema template, source profile, source xpath |
 | With `--json`, errors now return the standard sf error JSON (`status: 1`, `name`, `message`). Successful runs now return a `result` object; it used to be empty. | all |
 | If the options file doesn't exist, it is created with defaults and the command **stops with exit code 0 without doing any work**. Edit the file and run the command again. | admin user unmask, apex scaffold, api eventlog, schema dictionary, schema template, source xpath, source delta git/md5 (`-o`) |
-| The delta commands exit 1 when required values are missing or an error occurs (both used to exit 0). `--check` no longer copies anything. With `-o`, the other flags are ignored. | source delta git, source delta md5 |
+| The delta commands exit 1 when required values are missing, the `-g` file doesn't exist, or an error occurs (all used to exit 0). `--check` no longer copies anything. With `-o`, the other flags are ignored. | source delta git, source delta md5 |
 | Merge errors and a missing `-s` file now fail the command (exit code 0 before). | package merge |
 | `-f` / `--userFile` is deprecated; use `--options`. The old flags still work but print a warning. | admin user unmask |
 | Files with a text content type are written as the raw bytes. Before, they were saved as a JSON-quoted string. | api get (`Type.Field`), api file get |
 | The first output line now has the form `{"code":200,"body":{...}}`. | api query |
 | The `-r` path is now made absolute and `{ORG}` in it is replaced. Before, it was used exactly as typed. | apex coverage report |
+| `-w 0` no longer waits: it fails at once if tests are running. Before, it waited with no time limit. | apex coverage report |
+| `{ORG}` in the `-r` path is now replaced with the org username. | source permissions |
+| When a record fails, the command now ends with "Download Failed" (it said "Upload Failed"). | api file get |
 | `{ORG}` is replaced everywhere in a `-r` path, not just the first time. | admin user access, apex coverage report, schema dictionary/template/usage |
 | Tests now collect code coverage, so runs can take longer. | apex coverage execute |
 
@@ -95,9 +98,10 @@ Note: Salesforce re-creates an ApexCodeCoverageAggregate record (with a new Id) 
 
 ## sf apex coverage report
 
+- `-w 0` checks once for running tests and fails if there are any, the same as `apex coverage execute -w 0`. Otherwise the report is generated without waiting. Before, `0` waited with no time limit, even though the help said "no wait".
 - The `-r` path is made absolute and `{ORG}` in it is replaced with the org username. The "written" message shows the full path.
 - No longer crashes on coverage rows without coverage data.
-- Waiting for running tests checks every 30 seconds. Omitted or `-1` waits with no time limit. See [Known limitations](#known-limitations) for `-w 0`.
+- Waiting for running tests checks every 30 seconds. Omitted or `-1` waits with no time limit.
 
 `--json` result: `{ reportPath: string, sheets: string[] }`
 
@@ -125,6 +129,7 @@ Note: Salesforce re-creates an ApexCodeCoverageAggregate record (with a new Id) 
 
 ## sf api file get
 
+- When a record fails, the command ends with "Download Failed". It used to say "Upload Failed".
 - A failed record no longer stops the run. Each failure is listed, the other records are still downloaded, and the command exits 1 at the end. `--allornothing` still stops at the first failure.
 - Text files are written as their raw content. Before, they were saved as a JSON-quoted string.
 - A missing files path or record Id gives a clear error.
@@ -144,6 +149,7 @@ Note: Salesforce re-creates an ApexCodeCoverageAggregate record (with a new Id) 
 
 ## sf api get
 
+- The `-f` output folder is created if it doesn't exist. Before, the command failed.
 - `--tooling` with a `Type.Field` (blob) value now fails with "Blob field access (...) is not supported with the tooling API."
 - Blob downloads (`Type.Field`) are written as raw bytes. Text content used to be JSON-quoted.
 
@@ -234,6 +240,7 @@ Note: Salesforce re-creates an ApexCodeCoverageAggregate record (with a new Id) 
   - Copying `Foo.cls` no longer also copies `Foo.Bar.cls`.
   - Because of these fixes, copy, ignore and delete counts can differ from v2.
 - The `-r` delete report folder is created if needed.
+- A `-g` file that doesn't exist fails with `Invalid Command Options: ...` and exit code 1. It used to exit 0 with zero counts.
 - `-f`, `-i` and `-r` passed as flags now take effect. They used to work only from an options file.
 
 md5 only:
@@ -245,6 +252,7 @@ md5 only:
 
 ## sf source permissions
 
+- `{ORG}` in the `-r` path is replaced with the org username.
 - A profile and a permission set with the same name each get their own column; before, one overwrote the other.
 - The "Unable to find apiName/name" errors now fire when a name really is missing.
 
@@ -270,11 +278,4 @@ md5 only:
 
 ## Known limitations
 
-These are unchanged and may be addressed later:
-
-- `sf api get -f` doesn't create the output folder; create it first.
-- `sf source delta git` with a `-g` file that doesn't exist exits 0 with zero counts.
-- `sf apex coverage report` help says `-w 0` means "no wait", but `0` waits with no time limit, the same as `-1`.
-- `sf api file get` failures end with the message "Upload Failed" even though it is a download.
-- `sf source permissions` doesn't replace `{ORG}` in `-r`.
-- `sf apex coverage clear`: Salesforce re-creates coverage aggregates right after they are deleted (see the command above).
+- `sf apex coverage clear`: Salesforce re-creates coverage aggregates right after they are deleted. This is platform behavior (see the command above).

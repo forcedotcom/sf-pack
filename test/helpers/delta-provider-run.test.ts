@@ -79,12 +79,15 @@ describe('DeltaProvider run behavior', () => {
       expect(message).to.equal('No DeltaOptions specified.');
     });
 
-    it('returns empty metrics and copies nothing when options are invalid', async () => {
+    it('throws and copies nothing when options are invalid', async () => {
       await gitLines(['M', 'a.txt']);
-      const log = sinon.stub(console, 'log');
-      const metrics = await new Git.gitDeltaProvider().run(opts({ source: null as unknown as string }));
-      expect(log.args.flat().join('\n')).to.contain('Invalid Command Options: No delta -s(ource) specified.');
-      expect(metrics).to.deep.equal({ Copy: 0, Del: 0, None: 0, Ign: 0 });
+      let message = '';
+      try {
+        await new Git.gitDeltaProvider().run(opts({ source: null as unknown as string }));
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).to.equal('Invalid Command Options: No delta -s(ource) specified.');
       expect(await listDest()).to.deep.equal([]);
     });
 

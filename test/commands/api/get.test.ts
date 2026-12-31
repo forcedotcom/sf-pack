@@ -78,6 +78,16 @@ describe('api get Tests', () => {
     expect(await fs.readFile(path.join(outDir, '068000000000001AAA.pdf'))).to.deep.equal(bytes);
   });
 
+  it('creates the -f output folder when it does not exist', async () => {
+    mockOrg.onRequest('GET', /\/sobjects\/Account\/(\w+)$/, () => ({ Id: ID1 }));
+    const filePath = path.join(outDir, 'new', 'sub', '{Id}.json');
+
+    const { exitCode } = await runCommand(Get, ['-m', 'Account', '-i', ID1, '-f', filePath], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(JSON.parse(await fs.readFile(filePath.replace('{Id}', ID1), 'utf8'))).to.deep.equal({ Id: ID1 });
+  });
+
   it('reads the ids from a file and uses the tooling API with -t', async () => {
     const idsFile = path.join(outDir, 'ids.txt');
     await fs.writeFile(idsFile, `${ID1}, ${ID2}\n`);

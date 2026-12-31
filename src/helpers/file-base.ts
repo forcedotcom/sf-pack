@@ -62,6 +62,9 @@ export abstract class FileBase extends CommandBase<FileResult> {
 
   protected metadataName: string = null as unknown as string;
 
+  // Final error when any record failed
+  protected failureMessage = 'Upload Failed';
+
   protected async runInternal(): Promise<FileResult | undefined> {
     await this.parseFlags();
     
@@ -115,7 +118,7 @@ export abstract class FileBase extends CommandBase<FileResult> {
       for (const error of this.errors) {
         this.UX.log(error);
       }
-      this.raiseError('Upload Failed');
+      this.raiseError(this.failureMessage);
     }
     return { ids: this.ids, files: this.files, errors: this.errors };
   }

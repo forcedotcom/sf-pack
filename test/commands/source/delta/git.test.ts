@@ -275,17 +275,16 @@ describe('GitDeltaProvider Tests', function () {
       expect(await Utils.pathExists(path.join(cmdDest, 'classes', 'Foo.cls'))).to.be.true;
     });
 
-    it('copies nothing when the git file does not exist', async () => {
-      const { exitCode, error, warnings, logs } = await runCommand(
+    it('fails with exit code 1 and copies nothing when the git file does not exist', async () => {
+      const { exitCode, warnings } = await runCommand(
         Git,
         ['-g', path.join(cmdRoot, 'missing.txt'), '-s', cmdSrc, '-d', cmdDest],
         $$
       );
-      // flags parsed and the command ran to completion; the provider rejected the missing git file
-      expect(error).to.be.undefined;
-      expect(exitCode).to.equal(0);
-      expect(warnings).to.deep.equal([]);
-      expect(logs).to.deep.equal(['Done.']);
+      expect(exitCode).to.equal(1);
+      expect(warnings).to.deep.equal([
+        'Invalid Command Options: No delta -g(it) file specified or specified file does not exist.',
+      ]);
       expect(await Utils.pathExists(cmdDest)).to.be.false;
     });
 

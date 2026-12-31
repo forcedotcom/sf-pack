@@ -298,8 +298,10 @@ FLAGS
   -o, --target-org=<value>  (required) Username or alias of the target org. Not required if the `target-org`
                             configuration variable is already set.
   -r, --report=<value>      The optional path for the generated report.
-  -w, --wait=<value>        The optional wait time (minutes) for test execution to complete. A value of -1 means
-                            infinite wait. A value of 0 means no wait. The default is -1
+  -w, --wait=<value>        The optional wait time (minutes) for running tests to complete before the report is
+                            generated. A positive value is the total minutes allowed. A value of 0 fails immediately if
+                            tests are running, otherwise generates the report without waiting. Omitted or -1 (the
+                            default is -1) waits without a time limit.
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.

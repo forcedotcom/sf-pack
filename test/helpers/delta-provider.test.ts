@@ -140,8 +140,13 @@ describe('DeltaProvider Tests', () => {
     it('Can Handle No Source', async () => {
       const provider = new TestDeltaProvider();
       const deltaOptions = new DeltaOptions();
-      const results = await provider.run(deltaOptions);
-      expect(results.Copy).equals(0);
+      let message = '';
+      try {
+        await provider.run(deltaOptions);
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).to.equal('Invalid Command Options: No delta -s(ource) specified.');
     });
 
     it('Can Handle No Destination', async () => {

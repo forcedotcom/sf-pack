@@ -57,6 +57,7 @@ export default class Get extends CommandBase<ApiGetResult> {
     for (const id of ids) {
       const outFilePath: string = flags.file || '{Id}.json';
       const filePath = outFilePath.replace('{Id}', id);
+      await Utils.mkDirPath(filePath, true);
       if (fieldName) {
         await Utils.writeFile(filePath, await SfConnection.getBlob(conn, sobjectType, id, fieldName));
       } else {

@@ -10,6 +10,7 @@ export default class Get extends FileBase {
         metadata: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
         ext: import("@oclif/core/interfaces").OptionFlag<string | undefined, import("@oclif/core/interfaces").CustomOptions>;
     };
+    protected failureMessage: string;
     protected parseFlags(): Promise<any>;
     protected doFileAction(recordRaw: object): Promise<FileActionResult>;
 }

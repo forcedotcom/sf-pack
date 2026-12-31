@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { Flags } from '@salesforce/sf-plugins-core';
 import { CommandBase } from '../../helpers/command-base.js';
 import Utils from '../../helpers/utils.js';
@@ -112,7 +111,7 @@ export default class Permissions extends CommandBase<PermissionsResult> {
       }
     }
 
-    const reportPath = path.resolve((flags.report as string) || Permissions.defaultReportPath);
+    const reportPath = this.resolveReportPath(flags.report as string, Permissions.defaultReportPath);
     this.writeWorkbook(workbookMap, reportPath, 'Writing Report');
 
     return { reportPath, sheets: [...workbookMap.keys()] };

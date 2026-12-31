@@ -138,7 +138,7 @@ ${ID1}
     const { logs, warnings, exitCode } = await runCommand(FileGet, ['-r', csvPath, '-f', filesDir], $$, mockOrg);
 
     expect(exitCode).to.equal(1);
-    expect(warnings).to.deep.equal(['Upload Failed']);
+    expect(warnings).to.deep.equal(['Download Failed']);
     expect(logs).to.include(`Error GETting: (1) ${ID1} (NOT_FOUND) => The requested resource does not exist`);
     expect(await fs.readdir(filesDir)).to.deep.equal([]);
   });

@@ -30,6 +30,7 @@ export declare abstract class FileBase extends CommandBase<FileResult> {
     protected filesPath: string | null;
     protected metadataType: string;
     protected metadataName: string;
+    protected failureMessage: string;
     protected runInternal(): Promise<FileResult | undefined>;
     protected preRun(): Promise<any>;
     protected parseFlags(): Promise<void>;

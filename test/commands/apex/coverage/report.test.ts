@@ -187,4 +187,27 @@ describe('apex coverage report Tests', () => {
     expect(logs).to.not.include('Getting Code Coverage Report Data.');
     expect(await fs.stat(reportPath).catch(() => null)).to.equal(null);
   });
+
+  it('fails at once with -w 0 when tests are running', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, [queueItem, queueItem]);
+
+    const { warnings, exitCode } = await runCommand(Report, ['-r', reportPath, '-w', '0'], $$, mockOrg);
+
+    expect(exitCode).to.equal(1);
+    expect(warnings).to.deep.equal(['2 Apex Test(s) are still executing - please try again later.']);
+    // a single check, no polling
+    expect(mockOrg.soql.filter((q) => q.includes('FROM ApexTestQueueItem'))).to.have.length(1);
+    expect(await fs.stat(reportPath).catch(() => null)).to.equal(null);
+  });
+
+  it('reports without waiting with -w 0 when no tests are running', async () => {
+    mockOrg.onQuery(/FROM ApexTestQueueItem/, []);
+    mockOrg.onQuery(/FROM ApexCodeCoverageAggregate/, [], { tooling: true });
+    mockOrg.onQuery(/FROM ApexTestResult/, []);
+
+    const { logs, exitCode } = await runCommand(Report, ['-r', reportPath, '-w', '0'], $$, mockOrg);
+
+    expect(exitCode).to.equal(0);
+    expect(logs).to.include(`${path.resolve(reportPath)} written.`);
+  });
 });

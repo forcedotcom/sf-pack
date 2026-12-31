@@ -10,7 +10,8 @@ import Setup from '../../helpers/setup.js';
 import { MockOrg, MockTestContext } from '../../helpers/mock-org.js';
 import { runCommand } from '../../helpers/command-test.js';
 
-describe('source permissions Tests', () => {
+describe('source permissions Tests', () => {
+
   after(async () => {
     await Setup.removeSuiteTmp('source-permissions');
   });
@@ -148,6 +149,19 @@ describe('source permissions Tests', () => {
     expect(process.cwd()).to.equal(originalCwd);
     const objects = (await sheets())['Objects'];
     expect(objects[0]).to.deep.equal(['API Name', 'SetOne', 'Other', 'sample']);
+  });
+
+  it('replaces {ORG} in the -r path with the org username', async () => {
+    const { result, exitCode } = await runCommand(
+      Permissions,
+      ['-p', srcDir, '-r', path.join(dir, 'report-{ORG}.xlsx')],
+      $$,
+      mockOrg
+    );
+    const expected = path.join(dir, `report-${mockOrg.testData.username}.xlsx`);
+    expect(exitCode).to.equal(0);
+    expect((result as { reportPath: string }).reportPath).to.equal(expected);
+    expect((await fs.stat(expected)).isFile()).to.be.true;
   });
 
   it('keeps a profile and a permission set with the same name in separate columns', async () => {

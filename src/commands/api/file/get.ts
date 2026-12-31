@@ -27,6 +27,8 @@ export default class Get extends FileBase {
       ...FileBase.flags,
     };
 
+  protected override failureMessage = 'Download Failed';
+
   protected override async parseFlags(): Promise<any> {
     this.flags = (await this.parse(Get))?.flags;
   }
