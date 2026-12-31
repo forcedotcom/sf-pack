@@ -34,7 +34,7 @@ jobs:
       - run: yarn test:compile
 
   # Unit tests (with the c8 thresholds from .c8rc.json) on each OS / node combination.
-  test-node-package:
+  unit-tests:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -49,6 +49,24 @@ jobs:
           cache: yarn
       - run: yarn install --frozen-lockfile
       - run: yarn test:only
+
+  # Stable check name for branch protection: the required status check is "test-node-package", which the
+  # matrix jobs above can't satisfy (they report as "unit-tests (os, node)"). Passes only when static and
+  # every matrix combination passed; always() makes it report (as failed) when one of them fails or is cancelled.
+  test-node-package:
+    if: always()
+    needs: [static, unit-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+        run: |
+          echo "static: $STATIC_RESULT, unit-tests: $UNIT_RESULT"
+          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_RESULT" != "success" ]; then
+            exit 1
+          fi
 
   # Integration tests (NUTs) against a scratch org. Needs the TESTKIT_AUTH_URL repository secret
   # (SFDX auth URL of a Dev Hub). Without the secret every step after the check is skipped and the job succeeds.
